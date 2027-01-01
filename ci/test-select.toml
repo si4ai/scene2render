@@ -1,0 +1,34 @@
+# test-selection map read by si4ai/.github tools/gate_plan.py.
+# [[rule]] selects jobs. recall is preferred: skipping an applicable test can
+# let a regression merge, while an extra test only uses runner time.
+# unmapped paths and deleted tests run the full suite.
+
+# package code.
+[[rule]]
+paths = ["src/**"]
+jobs = ["pytest", "pytest_py311", "pytest_py313", "pack", "codeql_python"]
+
+# tests.
+[[rule]]
+paths = ["tests/**"]
+jobs = ["pytest", "pytest_py311", "pytest_py313", "codeql_python"]
+
+# repository tools, including the hygiene scanner.
+[[rule]]
+paths = ["tools/**"]
+jobs = ["pytest"]
+
+# project metadata and ci configuration exercise the complete pipeline.
+[[rule]]
+paths = ["pyproject.toml", "ci/**", ".github/workflows/ci.yml"]
+jobs = ["pytest", "pytest_py311", "pytest_py313", "pack", "codeql_python", "codeql_actions", "actionlint"]
+
+# workflow changes run actions analysis and workflow lint.
+[[rule]]
+paths = [".github/**"]
+jobs = ["codeql_actions", "actionlint"]
+
+# documentation and license files are included in distributions.
+[[rule]]
+paths = ["README.md", "LICENSE"]
+jobs = ["pack"]

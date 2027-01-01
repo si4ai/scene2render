@@ -1,0 +1,72 @@
+# ordinary words that may appear title-cased at a line start in PR and
+# issue text, such as the org PR template headings. never a personal
+# name. one lower-case word per line.
+bot
+grok
+please
+proof
+risks
+rulesets
+install
+fail
+fetch
+build
+check
+run
+move
+# ordinary words, product names, code identifiers and role names that
+# may appear mid-line or in headings; flagged by the shared scanner as
+# personal name tokens. never a personal name.
+builder
+false
+none
+one
+path
+plan
+python
+release
+scene
+test
+tests
+the
+true
+typesetter
+validator
+# Title-case words of the standard MIT license text.
+copyright
+permission
+software
+without
+including
+merchantability
+fitness
+particular
+purpose
+noninfringement
+authors
+holders
+liable
+claim
+damages
+other
+dealings
+# ordinary words in the bootstrap files and the shared workflow templates.
+console
+environment
+homepage
+independent
+language
+license
+minimal
+operating
+patterns
+programming
+scan
+see
+system
+users
+linux
+windows
+mail
+someone
+pattern
