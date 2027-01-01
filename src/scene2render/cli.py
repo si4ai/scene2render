@@ -11,6 +11,7 @@ from scene2render import __version__
 from scene2render.errors import Scene2RenderError
 from scene2render.exporters.bundle import verify_bundle
 from scene2render.factory import build_pipeline
+from scene2render.telemetry import recorded
 
 
 def _print(data: dict, as_json: bool, lines: list[str]) -> None:
@@ -121,6 +122,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+@recorded(__version__)
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)

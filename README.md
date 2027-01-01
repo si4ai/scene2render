@@ -80,6 +80,10 @@ Text output is the default. Every command accepts `--json`.
 
 Exit codes: `0` ok, `1` gate failure or verification failure, `2` input or usage error.
 
+### Local telemetry
+
+Each `scene2render` invocation appends one JSON line to `aed/telemetry.jsonl` under the platform state directory: `${XDG_STATE_HOME:-~/.local/state}` on POSIX, and `%LOCALAPPDATA%` on Windows (fallback `~/.local/state` when that directory variable is unset). Set `AED_TELEMETRY_PATH=off` (or `0`, `false`, `none`) to disable it, or set it to a path to write there instead (the first non-empty entry separated by the platform path separator). Records contain `ts`, `tool`, `tool_version`, `cmd`, `exit_code`, `duration_ms`, `shown_bytes`, `raw_bytes`, `agent` and `host`. `cmd` contains only known command names, never arguments or options. `agent` comes from `AED_AGENT`, then `MILL_DESK`, or is empty. Records stay local and are not sent anywhere. Telemetry write failures are ignored and do not change output or the exit code. No telemetry flag is added, and `--help` does not mention it.
+
 ## Input
 
 A blocking file is YAML or JSON:
