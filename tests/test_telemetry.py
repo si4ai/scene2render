@@ -93,6 +93,7 @@ def test_default_emission_for_every_subcommand(tel, capsys, monkeypatch):
     bundle = json.loads(capsys.readouterr().out.splitlines()[-1])["bundle"]
     monkeypatch.setenv("AED_TELEMETRY_PATH", "")
     assert cli.main(["verify", bundle, "--json"]) == 0
+    assert cli.main(["remeasure", "--baseline", bundle, "--candidate", bundle, "--json"]) == 0
 
     got = events(tel["default"])
     assert [e["cmd"] for e in got] == [
@@ -100,6 +101,7 @@ def test_default_emission_for_every_subcommand(tel, capsys, monkeypatch):
         "scene2render gate",
         "scene2render export",
         "scene2render verify",
+        "scene2render remeasure",
     ]
     for e in got:
         assert set(e) == {
@@ -120,7 +122,7 @@ def test_default_emission_for_every_subcommand(tel, capsys, monkeypatch):
     assert got[0]["shown_bytes"] == len(first.encode("utf-8"))
 
     text = tel["default"].read_text(encoding="utf-8")
-    for value in (SCENE, str(tel["tmp"]), bundle, "two_shot_dialogue", "--json"):
+    for value in (SCENE, str(tel["tmp"]), bundle, "two_shot_dialogue", "--json", "--baseline", "--candidate"):
         assert value not in text
     assert list(tel["home"].iterdir()) == []
     # CLI telemetry stays outside the exported bundle.

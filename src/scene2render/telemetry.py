@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DISABLED = {"off", "0", "false", "none"}
-COMMANDS = ("ingest", "gate", "export", "verify", "audit")
+COMMANDS = ("ingest", "gate", "export", "verify", "audit", "remeasure")
 
 
 def telemetry_path() -> Path | None:

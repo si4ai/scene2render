@@ -144,3 +144,8 @@ standard
 strength
 surface
 vector
+snapshot
+zero
+refresh
+turns
+compare
