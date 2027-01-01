@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/si4ai/scene2render/schemas/parity_report.v0.1.schema.json",
+  "title": "scene2render parity report v0.1",
+  "description": "Every capability a target cannot honor is recorded, never silently assumed.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "target",
+    "entries",
+    "summary"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "target": {
+      "type": "string"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "capability",
+          "status",
+          "provenance",
+          "confidence"
+        ],
+        "properties": {
+          "capability": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "exact",
+              "approximated",
+              "dropped"
+            ]
+          },
+          "provenance": {
+            "enum": [
+              "measured",
+              "computed",
+              "estimated",
+              "downgraded"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "exact",
+        "approximated",
+        "dropped"
+      ],
+      "properties": {
+        "exact": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "approximated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dropped": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}
