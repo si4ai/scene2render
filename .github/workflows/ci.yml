@@ -47,6 +47,7 @@ jobs:
       cli: scene2render
       packages: scene2render
       src: src
+      sdist_extra: "schemas,.gitignore"
       python_version: "3.11"
       python_versions: '["3.11", "3.13"]'
       run_windows: false
