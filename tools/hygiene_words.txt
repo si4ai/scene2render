@@ -210,3 +210,27 @@ fix
 timing
 body
 import
+# ordinary words, product names and code identifiers in the second 0.2.0 wave.
+author
+baked
+create
+dedicated
+dml
+emit
+encoding
+evaluates
+extract
+generate
+internal
+iterable
+live
+named
+order
+overlay
+pluggable
+resolved
+runs
+runtime
+separate
+tampering
+wave

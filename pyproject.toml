@@ -26,6 +26,8 @@ dependencies = [
 
 [project.optional-dependencies]
 gpu = ["numpy>=1.26"]
+trust = ["cryptography>=42"]
+audit-gpu = ["onnxruntime>=1.18"]
 dev = ["pytest>=8", "pytest-xdist>=3"]
 
 [project.scripts]

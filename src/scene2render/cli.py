@@ -1,4 +1,4 @@
-"""Command line: ingest, gate, export, verify, audit, remeasure."""
+"""Command line: ingest, gate, export, verify, redact, audit, remeasure."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pathlib import Path
 from scene2render import __version__
 from scene2render.errors import Scene2RenderError
 from scene2render.exporters.bundle import verify_bundle
+from scene2render.trust import redact_bundle
 from scene2render.factory import TARGETS, build_auditor, build_pipeline
 from scene2render.render_settings import apply_cli_overrides
 from scene2render.telemetry import recorded
@@ -83,11 +84,36 @@ def cmd_export(args: argparse.Namespace) -> int:
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
-    result = verify_bundle(Path(args.bundle), args.signing_key)
+    result = verify_bundle(Path(args.bundle), args.signing_key, revoked_key_ids=args.revoked_key_id)
     lines = [f"{'ok' if result['ok'] else 'fail'} {result['bundle']}"]
     lines.extend(result["errors"])
     _print(result, args.json, lines)
     return 0 if result["ok"] else 1
+
+
+def cmd_redact(args: argparse.Namespace) -> int:
+    out_path = redact_bundle(
+        Path(args.bundle),
+        Path(args.out),
+        fields=args.field,
+        drop_paths=args.drop_path,
+        drop_dialogue=bool(args.drop_dialogue),
+        signing_key=args.signing_key,
+    )
+    manifest = json.loads((out_path / "manifest.json").read_text(encoding="utf-8"))
+    redaction = manifest.get("redaction") or {}
+    data = {
+        "ok": True,
+        "bundle": str(Path(args.bundle)),
+        "out": str(out_path),
+        "redaction": redaction,
+    }
+    _print(
+        data,
+        args.json,
+        [f"wrote redacted bundle {out_path.name} (fields={len(redaction.get('fields', []))}, dropped={len(redaction.get('dropped_paths', []))})"],
+    )
+    return 0
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
@@ -152,8 +178,19 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("verify", help="verify a bundle offline")
     p.add_argument("bundle")
     p.add_argument("--signing-key")
+    p.add_argument("--revoked-key-id", action="append", default=None, help="reject bundles signed with this key_id (repeatable)")
     add_json(p)
     p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("redact", help="write a re-signed redacted copy of a bundle")
+    p.add_argument("--bundle", required=True, help="source bundle directory")
+    p.add_argument("--out", required=True, help="destination directory for redacted bundle")
+    p.add_argument("--field", action="append", default=None, help="dotted field to redact in manifest/IR (repeatable)")
+    p.add_argument("--drop-path", action="append", default=None, help="relative bundle path to drop (repeatable)")
+    p.add_argument("--drop-dialogue", action="store_true", help="strip dialogue entries and .srt files")
+    p.add_argument("--signing-key", help="signing key file for the redacted bundle")
+    add_json(p)
+    p.set_defaults(func=cmd_redact)
 
     p = sub.add_parser("audit", help="compare rendered frames against a bundle")
     p.add_argument("--bundle", required=True)
