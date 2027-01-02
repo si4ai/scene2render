@@ -1,13 +1,21 @@
 # jobs planned by the shared si4ai/.github planner.
 # scene2render is pure Python (no Node, no browser). Linux pytest runs in ci.yml.
-# Windows, macOS, and linux ARM64 pytest run only in the separate, non-blocking
-# off-peak pytest-os.yml workflow, so pytest_windows is not planned here.
+# Windows pytest runs in ci-core.yml (pytest_windows) on changes into main,
+# release folds into main, and v* tags, and reuses an earlier pass with the
+# same fingerprint. macOS and linux ARM64 pytest run only in the separate,
+# non-blocking off-peak pytest-os.yml workflow.
 always = ["reuse", "hygiene", "hidden_code"]
 flagged = ["pytest", "pytest_py311", "pytest_py313", "pack", "codeql_python", "codeql_actions", "actionlint"]
 event_jobs.workflow_dispatch = ["pytest", "pytest_py311", "pytest_py313", "pack", "codeql_python", "codeql_actions", "actionlint"]
 
-# fold a release branch into main with every check.
+# changes into main, including merge-queue runs and pushes, also run Windows.
+into_main = ["pytest_windows"]
+
+# a v* tag push runs Windows too
+tag = ["pytest_windows"]
+
+# fold a release branch into main with every check, Windows included.
 [fold]
-jobs = ["pytest", "pytest_py311", "pytest_py313", "pack", "codeql_python", "codeql_actions", "actionlint"]
+jobs = ["pytest", "pytest_py311", "pytest_py313", "pytest_windows", "pack", "codeql_python", "codeql_actions", "actionlint"]
 base = "main"
 head_prefix = "release/"
