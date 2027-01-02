@@ -144,6 +144,7 @@ scene2render gate   SCENE.yaml [--json]
 scene2render export SCENE.yaml [-o dist] [--target animatronic|video_tensors|blender_bpy] [--device auto|cpu|cuda|optix] [--signing-key KEY] [--license ID] [--json]
 scene2render verify BUNDLE [--signing-key KEY] [--json]
 scene2render audit --bundle BUNDLE [--frames FRAMES] [--json]
+scene2render remeasure --baseline DIR --candidate DIR [--out DIFF_DIR] [--json]
 ```
 
 Text output is the default. Every command accepts `--json`.
@@ -155,6 +156,25 @@ Exit codes: `0` ok, `1` gate failure, verification failure, or audit failure, `2
 ### Local telemetry
 
 Each `scene2render` invocation appends one JSON line to `aed/telemetry.jsonl` under the platform state directory: `${XDG_STATE_HOME:-~/.local/state}` on POSIX, and `%LOCALAPPDATA%` on Windows (fallback `~/.local/state` when that directory variable is unset). Set `AED_TELEMETRY_PATH=off` (or `0`, `false`, `none`) to disable it, or set it to a path to write there instead (the first non-empty entry separated by the platform path separator). Records contain `ts`, `tool`, `tool_version`, `cmd`, `exit_code`, `duration_ms`, `shown_bytes`, `raw_bytes`, `agent` and `host`. `cmd` contains only known command names, never arguments or options. `agent` comes from `AED_AGENT`, then `MILL_DESK`, or is empty. Records stay local and are not sent anywhere. Telemetry write failures are ignored and do not change output or the exit code. No telemetry flag is added, and `--help` does not mention it.
+
+## Release remeasure
+
+`remeasure` is a zero-token A/B check between two exported snapshots, for example the previous release and a candidate. It makes no network or model calls. Each side is one bundle, a directory of bundles, or a directory of YAML/JSON scene fixtures (exported by the installed version). Fixtures are matched by `scene_id`.
+
+For each fixture it compares:
+
+- gate verdict (`ready` or `quarantined`), error and warning counts, and finding codes, marked `regressed`, `improved`, or `unchanged`
+- every PNG pass (`id`, `depth`, `normal`, `overlay`, `contact_sheet`): SHA-256, pixel mean absolute error, and max absolute difference. Only when pixels differ, and only with `--out`, it writes a labeled side-by-side `<fixture>_<pass>_ab.png`
+- `parity_report.json`: `exact`, `approximated`, and `dropped` counts and per-capability status changes
+- `stat_block` timing (`raster_ms`, `export_ms`) as deltas; timing noise never counts as a regression
+- offline `verify` of both bundles, and byte deltas of `manifest.json` and `parity_report.json`
+
+The default output is a compact table. `--json` prints one object. Exit `0` when nothing regressed, `1` on a gate regression, a parity downgrade regression, a fixture missing from the candidate, or a verify failure on either side, and `2` on an input error. Pixel changes are reported, not failed, so a reviewer only looks at the side-by-side images that were written.
+
+```text
+scene2render export tests/fixtures/two_shot_dialogue.yaml -o prev
+scene2render remeasure --baseline prev --candidate cand --out diff
+```
 
 ## Input
 

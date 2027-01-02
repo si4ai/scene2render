@@ -1,4 +1,4 @@
-"""Command line: ingest, gate, export, verify, audit."""
+"""Command line: ingest, gate, export, verify, audit, remeasure."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from scene2render.errors import Scene2RenderError
 from scene2render.exporters.bundle import verify_bundle
 from scene2render.factory import TARGETS, build_auditor, build_pipeline
 from scene2render.telemetry import recorded
+from scene2render.remeasure import format_table, remeasure
 
 
 def _print(data: dict, as_json: bool, lines: list[str]) -> None:
@@ -97,6 +98,15 @@ def cmd_audit(args: argparse.Namespace) -> int:
     return 0 if report.passed else 1
 
 
+def cmd_remeasure(args: argparse.Namespace) -> int:
+    result = remeasure(Path(args.baseline), Path(args.candidate), Path(args.out) if args.out else None)
+    if args.json:
+        print(json.dumps(result.to_dict(), sort_keys=True))
+    else:
+        print(format_table(result))
+    return 0 if result.ok else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="scene2render", description="Spatial pre-flight and signed shot bundles.")
     parser.add_argument("--version", action="version", version=f"scene2render {__version__}")
@@ -141,6 +151,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--frames", help="frames directory (default BUNDLE/renders)")
     add_json(p)
     p.set_defaults(func=cmd_audit)
+
+    p = sub.add_parser("remeasure", help="compare baseline and candidate bundles (zero-token A/B)")
+    p.add_argument("--baseline", required=True, help="bundle, directory of bundles, or scene fixtures")
+    p.add_argument("--candidate", required=True, help="bundle, directory of bundles, or scene fixtures")
+    p.add_argument("--out", help="directory for side-by-side PNGs of changed passes")
+    add_json(p)
+    p.set_defaults(func=cmd_remeasure)
     return parser
 
 
