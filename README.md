@@ -89,6 +89,10 @@ Parity for this target: `depth_map`, `surface_normals`, `id_silhouette_mask`, `c
 
 `export SCENE.yaml --target blender_bpy [--device auto|cpu|cuda|optix] -o dist` writes `<out>/<scene_id>.blender_bpy.bundle/`, a signed, creator-licensed bundle that drives a headless blender (cycles) render:
 
+### Target: resolve_fusion
+
+`export SCENE.yaml --target resolve_fusion -o dist` writes `<out>/<scene_id>.resolve_fusion.bundle/`, a signed, creator-licensed bundle with one davinci resolve / fusion composition per shot:
+
 ```text
 manifest.json                  stat_block, SHA-256 file digests, creator license, signatures
 ir.scene.json                  canonical Scene IR
@@ -119,6 +123,36 @@ Parity for this target: `camera_extrinsics`, `lens_focal_length`, and `subject_p
 
 The test suite runs the emitted script against a mock `bpy` harness. The real headless render is an opt-in test, `pytest -m integration`, which skips when `blender` is not on `PATH`.
 
+fusion/<shot>.comp             fusion node graph for one shot (lua-table text)
+fusion/fusion_manifest.json    shots, frame ranges, cameras, focal lengths, subjects, nodes, links, conventions
+renders/<shot>_id.png          reference instance ID pass from the default CPU pass (audit reference)
+renders/<shot>_depth.png       depth preview
+renders/<shot>_normal.png      normal preview
+renders/<shot>_contact_sheet.png  depth, normal, and ID side by side
+telemetry/gate_log.ndjson      one record per gate finding
+```
+
+Each `.comp` is a `Composition { ... }` table with `RenderRange = { 0, N }`, where `N` is the last frame of the shot duration at 24 fps. Its `Tools = ordered() { ... }` holds `Camera3D1`, one `Shape3D` proxy per actor and prop hull (`Shape3D_<id>`), `Merge3D1`, `Renderer3D1`, `Saver1`, and three `Loader` nodes (`Loader1` to `Loader3`) that point at the shot's reference ID, depth, and normal passes with paths relative to `fusion/`. `Merge3D1` takes every proxy and the camera, `Renderer3D1` renders the merge at 320 px high (width from the aspect ratio), and `Saver1` writes `<shot>_fusion.png`.
+
+fusion 3D is right-handed and Y-up, the same as Scene IR, so coordinates are written unchanged. The camera node gets the shot camera position, and a rotation in degrees with order YXZ (yaw about Y, pitch about X, roll about Z) that turns the default fusion camera (looking down -Z) onto the shot direction, including roll. The focal length in mm comes from the vertical field of view and a 36 mm horizontal film back; the aperture is written in inches, the fusion unit. Capsule hulls become cylinders with the same radius and height, placed at the hull center; box hulls become cubes.
+
+To use a comp in davinci resolve (for example resolve 20):
+
+1. open or create a project and go to the fusion page, or add a fusion composition to the timeline on the edit page.
+2. open the `.comp` file in a text editor, select all, and copy it.
+3. click in the fusion node editor and paste. The nodes appear with their links.
+4. check the `Loader` paths, which are relative to the bundle's `fusion/` directory, and set the `Saver1` output to a directory outside the bundle.
+5. render the frame range, then audit the rendered frames:
+
+```text
+scene2render verify dist/<scene_id>.resolve_fusion.bundle
+scene2render audit --bundle dist/<scene_id>.resolve_fusion.bundle --frames resolve_frames
+```
+
+Name rendered frames `<shot>_id.png` (flat instance colors) or `<shot>.png`. Writing resolve output into the bundle's own `renders/` replaces the signed reference files, so `verify` then reports a digest mismatch; render to a separate directory instead. The comps have been checked by a pure-Python lua-table reader in the test suite, not yet by an import into resolve.
+
+Parity for this target: `camera_extrinsics`, `lens_focal_length`, `subject_placement`, and `compositing_node_graph` are `exact`. `subject_proxy_shape` is `approximated` when the scene has capsule hulls, because they become cylinders. `interactive_timeline_slots` is `approximated`, because each shot is one comp with a render range, not an edit timeline. `rig_skeleton_skinning` is `dropped`, because subjects are hull proxies. `gpu_cycles_acceleration` is `dropped`, because the comp uses the fusion OpenGL renderer.
+
 ### Post-render audit
 
 `scene2render audit --bundle BUNDLE [--frames FRAMES]` compares rendered or generated frames against the bundle's `ir.scene.json` and reference ID passes. `--frames` defaults to `BUNDLE/renders`, which audits the bundle against itself. Frames are matched per shot by `<shot>_id.png`, `<shot>.id.png`, or `<shot>.png`.
@@ -141,7 +175,7 @@ Signing uses HMAC-SHA256 with a creator key file (`--signing-key`, or `SCENE2REN
 ```text
 scene2render ingest SCENE.yaml [-o ir.scene.json] [--json]
 scene2render gate   SCENE.yaml [--json]
-scene2render export SCENE.yaml [-o dist] [--target animatronic|video_tensors|blender_bpy] [--device auto|cpu|cuda|optix] [--signing-key KEY] [--license ID] [--json]
+scene2render export SCENE.yaml [-o dist] [--target animatronic|video_tensors|blender_bpy|resolve_fusion] [--device auto|cpu|cuda|optix] [--signing-key KEY] [--license ID] [--json]
 scene2render verify BUNDLE [--signing-key KEY] [--json]
 scene2render audit --bundle BUNDLE [--frames FRAMES] [--json]
 scene2render remeasure --baseline DIR --candidate DIR [--out DIFF_DIR] [--json]

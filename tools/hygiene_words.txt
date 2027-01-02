@@ -149,3 +149,21 @@ zero
 refresh
 turns
 compare
+# fusion .comp syntax: case-sensitive lua-table keys, tool types, and node names.
+clip
+clips
+composition
+depth
+filename
+height
+inputs
+loader
+output
+pos
+radius
+saver
+shape
+tools
+translate
+value
+width
