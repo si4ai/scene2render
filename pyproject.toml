@@ -45,3 +45,6 @@ include = ["src/scene2render", "schemas", "tests", "README.md", "LICENSE", "pypr
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = [
+    "integration: opt-in tests that need an external app such as blender",
+]

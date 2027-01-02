@@ -48,7 +48,10 @@ def cmd_gate(args: argparse.Namespace) -> int:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
-    pipe = build_pipeline(args.device, target=args.target)
+    device = args.device
+    if device is None:
+        device = "auto" if args.target == "blender_bpy" else "cpu"
+    pipe = build_pipeline(device, target=args.target)
     scene = pipe.ingest(Path(args.scene))
     report = pipe.gate(scene)
     bundle = pipe.export(
@@ -118,7 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("export", help="write a signed default-pass bundle")
     p.add_argument("scene")
     p.add_argument("-o", "--output", default="dist")
-    p.add_argument("--device", default="cpu")
+    p.add_argument("--device", default=None, help="compute device; blender_bpy accepts auto, cpu, cuda, optix (default auto)")
     p.add_argument("--target", default="animatronic", choices=TARGETS, help="export target (default animatronic)")
     p.add_argument("--signing-key")
     p.add_argument("--license")

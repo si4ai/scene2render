@@ -85,6 +85,40 @@ Per shot, `control_pack.npz` holds `depth` [H, W] float32 in [0, 1] (1 is the ne
 
 Parity for this target: `depth_map`, `surface_normals`, `id_silhouette_mask`, `camera_extrinsics`, and `gaze_rays` are `exact`. `rig_skeleton_skinning` is `dropped`, because control tensors carry hull proxies and do not bind live skeletal rigs. `interactive_timeline_slots` is `dropped`, because each shot is one still.
 
+### Target: blender_bpy
+
+`export SCENE.yaml --target blender_bpy [--device auto|cpu|cuda|optix] -o dist` writes `<out>/<scene_id>.blender_bpy.bundle/`, a signed, creator-licensed bundle that drives a headless blender (cycles) render:
+
+```text
+manifest.json                  stat_block, SHA-256 file digests, creator license, signatures
+ir.scene.json                  canonical Scene IR
+parity_report.json             exact | approximated | dropped receipts for this target
+blender/scene_payload.json     cameras, subjects, gaze markers, lights, and shots in blender coordinates
+blender/render_scene.py        standalone headless blender script (uses only blender's bundled Python)
+renders/<shot>_id.png          reference instance ID pass from the default CPU pass (audit reference)
+renders/<shot>_render.png      reference overlay pass from the default CPU pass
+telemetry/gate_log.ndjson      one record per gate finding
+```
+
+`scene_payload.json` converts Scene IR (right-handed, Y-up, meters) to blender (right-handed, Z-up, meters) with `(x, y, z) -> (x, -z, y)` and records that mapping. Each shot camera has a location, a rotation matrix whose columns are the camera's right, up, and back axes, a focal length derived from the vertical field of view and a 36 mm horizontal sensor, clip planes, and a resolution (180 px high, width from the aspect ratio). Subjects are the actor and prop hulls with base, center, bounds, size, and instance color. Each actor gets a gaze marker, and a fixed three-sun lighting rig stands in for the IR, which has no light positions.
+
+`--device` defaults to `auto` for this target and is written into the payload. The script sets cycles, seed 0, fixed samples, no adaptive sampling, and no denoising. `auto` and `optix` try OptiX, then CUDA; `cuda` tries CUDA; `cpu` uses CPU. When blender reports no matching GPU, the script falls back to CPU. It writes `render_device.json` with the requested and used device.
+
+Render on a workstation with blender installed, or in a container that has blender:
+
+```text
+cd dist/<scene_id>.blender_bpy.bundle/blender
+blender --background --python render_scene.py -- --payload scene_payload.json --out ../../blender_frames --device auto
+cd ../../..
+scene2render audit --bundle dist/<scene_id>.blender_bpy.bundle --frames blender_frames
+```
+
+Each shot renders `<shot>_render.png` (lit) and `<shot>_id.png` (flat instance colors on the reference background). `audit` prefers `<shot>_id.png`. Writing blender output into the bundle's own `renders/` replaces the signed reference files, so `verify` then reports a digest mismatch; render to a separate directory instead.
+
+Parity for this target: `camera_extrinsics`, `lens_focal_length`, and `subject_placement` are `exact`. `gpu_cycles_acceleration` is `approximated` for `auto`, `cuda`, and `optix`, because the GPU is chosen inside blender at render time, and `dropped` for `cpu`. `rig_skeleton_skinning` is `approximated`, because actors are proxy hulls. `interactive_timeline_slots` is `dropped`.
+
+The test suite runs the emitted script against a mock `bpy` harness. The real headless render is an opt-in test, `pytest -m integration`, which skips when `blender` is not on `PATH`.
+
 ### Post-render audit
 
 `scene2render audit --bundle BUNDLE [--frames FRAMES]` compares rendered or generated frames against the bundle's `ir.scene.json` and reference ID passes. `--frames` defaults to `BUNDLE/renders`, which audits the bundle against itself. Frames are matched per shot by `<shot>_id.png`, `<shot>.id.png`, or `<shot>.png`.
@@ -107,7 +141,7 @@ Signing uses HMAC-SHA256 with a creator key file (`--signing-key`, or `SCENE2REN
 ```text
 scene2render ingest SCENE.yaml [-o ir.scene.json] [--json]
 scene2render gate   SCENE.yaml [--json]
-scene2render export SCENE.yaml [-o dist] [--target animatronic|video_tensors] [--signing-key KEY] [--license ID] [--json]
+scene2render export SCENE.yaml [-o dist] [--target animatronic|video_tensors|blender_bpy] [--device auto|cpu|cuda|optix] [--signing-key KEY] [--license ID] [--json]
 scene2render verify BUNDLE [--signing-key KEY] [--json]
 scene2render audit --bundle BUNDLE [--frames FRAMES] [--json]
 ```

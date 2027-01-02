@@ -5,6 +5,8 @@ from __future__ import annotations
 from scene2render.compute import select_backend
 from scene2render.emitters.default_pass import DefaultPassEmitter
 from scene2render.errors import Scene2RenderError
+from scene2render.exporters.blender_bpy import DEVICES as BLENDER_DEVICES
+from scene2render.exporters.blender_bpy import BlenderBpyExporter
 from scene2render.exporters.bundle import DefaultAnimatronicExporter
 from scene2render.exporters.video_tensors import VideoTensorsExporter
 from scene2render.gates.axis_180 import Axis180Gate
@@ -17,7 +19,7 @@ from scene2render.runtime.post_audit import DeterministicFrameAuditor, FrameAudi
 from scene2render.solvers.rig_gaze import RigGazeSolver
 
 
-TARGETS = ("animatronic", "default_pass", "video_tensors")
+TARGETS = ("animatronic", "default_pass", "video_tensors", "blender_bpy")
 
 
 def build_pipeline(
@@ -31,6 +33,11 @@ def build_pipeline(
         exporter = DefaultAnimatronicExporter(DefaultPassEmitter(backend))
     elif target == "video_tensors":
         exporter = VideoTensorsExporter()
+    elif target == "blender_bpy":
+        requested = device or "auto"
+        if requested not in BLENDER_DEVICES:
+            raise Scene2RenderError(f"unknown blender_bpy device: {requested} (choose auto, cpu, cuda, optix)")
+        exporter = BlenderBpyExporter(device=requested)
     else:
         raise Scene2RenderError(f"unknown target: {target}")
     exporter.compute_fallback = fallback

@@ -132,3 +132,15 @@ user
 write
 writes
 keep
+# blender Python API names (mathutils classes, node and socket names, view transform).
+background
+base
+color
+emission
+matrix
+principled
+roughness
+standard
+strength
+surface
+vector
