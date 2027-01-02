@@ -1,5 +1,5 @@
 # Thin CI caller delegating common checks to si4ai/.github ci-core.yml.
-# Replace 7bdc6e249194ce08f53dfb2ada880c653dded7ae, scene2render, scene2render, and scene2render before committing.
+# Replace fa2c94b7c118e8f6a23979aff303af35b254df2a, scene2render, scene2render, and scene2render before committing.
 # Also copy workflow-templates/pr_text.yml for PR title/body hygiene and
 # workflow-templates/pytest-os.yml for daily macOS and linux ARM64 checks.
 # every repo needs all three workflows at the same pinned sha.
@@ -41,7 +41,7 @@ jobs:
       pull-requests: read
       statuses: read
       security-events: write
-    uses: si4ai/.github/.github/workflows/ci-core.yml@7bdc6e249194ce08f53dfb2ada880c653dded7ae
+    uses: si4ai/.github/.github/workflows/ci-core.yml@fa2c94b7c118e8f6a23979aff303af35b254df2a
     with:
       dist_name: scene2render
       cli: scene2render
@@ -50,7 +50,6 @@ jobs:
       sdist_extra: "schemas,.gitignore"
       python_version: "3.11"
       python_versions: '["3.11", "3.13"]'
-      run_windows: false
       suite: ${{ inputs.suite || 'auto' }}
       os_scope: ${{ inputs.os_scope || 'selected' }}
     secrets:
@@ -88,7 +87,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 7bdc6e249194ce08f53dfb2ada880c653dded7ae
+          ref: fa2c94b7c118e8f6a23979aff303af35b254df2a
           path: .si4ai-github
           persist-credentials: false
       - name: judge caller gate
