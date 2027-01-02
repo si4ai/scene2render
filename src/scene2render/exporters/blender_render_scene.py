@@ -174,6 +174,13 @@ def add_camera(cam):
     obj.rotation_mode = "QUATERNION"
     obj.rotation_quaternion = rot.to_quaternion()
     obj.location = Vector(tuple(cam["location"]))
+    dof = cam.get("dof")
+    if dof and dof.get("use_dof"):
+        data.dof.use_dof = True
+        data.dof.focus_distance = float(dof["focus_distance"])
+        data.dof.aperture_fstop = float(dof["aperture_fstop"])
+    elif hasattr(data, "dof"):
+        data.dof.use_dof = False
     return obj
 
 
@@ -237,6 +244,10 @@ def main(argv=None):
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGB"
     scene.render.resolution_percentage = 100
+    fps = r.get("fps", 24)
+    scene.render.fps = int(round(float(fps)))
+    if hasattr(scene.render, "fps_base"):
+        scene.render.fps_base = float(fps) / scene.render.fps if scene.render.fps else 1.0
     scene.render.film_transparent = False
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"

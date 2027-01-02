@@ -11,6 +11,7 @@ from scene2render import __version__
 from scene2render.errors import Scene2RenderError
 from scene2render.exporters.bundle import verify_bundle
 from scene2render.factory import TARGETS, build_auditor, build_pipeline
+from scene2render.render_settings import apply_cli_overrides
 from scene2render.telemetry import recorded
 from scene2render.remeasure import format_table, remeasure
 
@@ -54,6 +55,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         device = "auto" if args.target == "blender_bpy" else "cpu"
     pipe = build_pipeline(device, target=args.target)
     scene = pipe.ingest(Path(args.scene))
+    apply_cli_overrides(scene, fps=args.fps, aspect=args.aspect, size=args.size)
     report = pipe.gate(scene)
     bundle = pipe.export(
         scene,
@@ -137,6 +139,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--license")
     p.add_argument("--attribution")
     p.add_argument("--usage-terms")
+    p.add_argument("--fps", type=float, default=None, help="output frame rate (default 24, or the scene render.fps)")
+    p.add_argument("--aspect", default=None, help="output aspect, for example 16:9, 5:2, 9:16, 4:3, 1:1, 2.39:1, 21:9")
+    p.add_argument("--size", default=None, help="exact output size WxH, for example 1920x1080")
     add_json(p)
     p.set_defaults(func=cmd_export)
 

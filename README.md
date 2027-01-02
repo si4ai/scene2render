@@ -175,7 +175,7 @@ Signing uses HMAC-SHA256 with a creator key file (`--signing-key`, or `SCENE2REN
 ```text
 scene2render ingest SCENE.yaml [-o ir.scene.json] [--json]
 scene2render gate   SCENE.yaml [--json]
-scene2render export SCENE.yaml [-o dist] [--target animatronic|video_tensors|blender_bpy|resolve_fusion] [--device auto|cpu|cuda|optix] [--signing-key KEY] [--license ID] [--json]
+scene2render export SCENE.yaml [-o dist] [--target animatronic|video_tensors|blender_bpy|resolve_fusion] [--device auto|cpu|cuda|optix] [--fps FPS] [--aspect RATIO] [--size WxH] [--signing-key KEY] [--license ID] [--json]
 scene2render verify BUNDLE [--signing-key KEY] [--json]
 scene2render audit --bundle BUNDLE [--frames FRAMES] [--json]
 scene2render remeasure --baseline DIR --candidate DIR [--out DIFF_DIR] [--json]
@@ -247,6 +247,45 @@ A scene may set `severity_overrides` per gate (`error`, `warn`, `allow_override`
 - `schemas/bundle_manifest.v0.1.schema.json`
 - `schemas/parity_report.v0.1.schema.json`
 - `schemas/migrations/upcast_ir.py` upcasts a draft (`0.0` or missing version) to `0.1`.
+
+
+## Motion, disocclusion, and optics
+
+A shot may list `keyframes`. Each keyframe has `frame` (a non-negative integer), `camera_pos`, and `look_at`, and may set `fov_deg`, `focus_distance`, `f_stop`, and `subject_offsets` (instance id to a meter offset from the rest position). Keyframes must be strictly increasing. `DeterministicMotionSolver` samples every frame from the first key to the last with smoothstep easing (linear is available) and returns the camera pose and subject positions per frame. A shot with fewer than two keyframes stays static, and scenes without keyframes export exactly as before.
+
+`MotionContinuityGate` runs with the default gates and only inspects moving shots. It reports `camera_teleport` when one frame step is much longer than the shot's typical step, and `mid_shot_axis_crossed` when the sampled camera crosses the 180-degree line of action inside the shot.
+
+`DepthIdDisocclusionSolver` compares consecutive sampled ID and depth frames. `disocclusion_mask` marks subject pixels that are newly revealed, and `occlusion_mask` marks subject pixels that are newly hidden. For a moving shot, `video_tensors` stores `<shot>/disocclusion_mask`, `<shot>/occlusion_mask`, and `<shot>/coc_map` in `tensors/control_pack.npz`, and writes `renders/<shot>_disocclusion.png`.
+
+A camera may set `optics`: `focal_length_mm`, `sensor_width_mm`, `focus_distance_m`, `f_stop`, and `lens_model`. `compute_coc_map` returns the thin-lens circle of confusion in pixels. It is zero on the focus plane, grows away from it, and grows as the f-stop gets smaller. When a shot names thin-lens parameters, `blender_bpy` writes `dof.use_dof`, `focus_distance`, and `aperture_fstop` into `scene_payload.json`, the render script applies them, and `parity_report.json` records `lens_optics` as `exact`.
+
+The golden fixture is `fixtures/dolly_reveal_optics.yaml`: a lateral dolly that reveals a background actor from behind a foreground pillar, with a focus pull at f/2.8.
+
+## Frame rate and screen size
+
+The default output is 24 fps and 320x180 (16:9). A scene can set:
+
+```yaml
+render:
+  fps: 30
+  aspect: "5:2"     # 16:9, 5:2, 9:16, 4:3, 1:1, 2.39:1, 21:9
+  # or size: 1280x512
+  # or width and height
+```
+
+`scene2render export` accepts `--fps`, `--aspect`, and `--size WxH`. CLI flags override the scene. An aspect without a size keeps the longer side at 320 px. An exact size is used as given.
+
+The resolved width, height, and fps set the default pass PNG size, the `video_tensors` array shapes and `tensor_manifest.json` resolution and fps, the `blender_bpy` payload resolution and `render.fps`, and the `resolve_fusion` manifest, comp frame rate, render range, and `Renderer3D` width and height. `audit` compares frames at the reference pass size and reports `aspect_mismatch` when a frame's aspect differs from the reference.
+
+## Docker
+
+```text
+docker build -f docker/Dockerfile -t scene2render:cpu .
+docker build -f docker/Dockerfile.gpu -t scene2render:gpu .
+docker compose -f docker/compose.gpu.yml run --rm scene2render-gpu export /work/fixtures/dolly_reveal_optics.yaml --target blender_bpy -o /work/dist
+```
+
+The CPU image is `python:3.12-slim` with `scene2render` installed. The GPU image starts from an nvidia cuda runtime, installs headless blender, and expects the nvidia container toolkit (`gpus: all`).
 
 ## Milestones
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from scene2render.render_settings import RenderSettings
+
 Vec3 = tuple[float, float, float]
 
 DISOCCLUSION_POLICIES = ("lock_to_cache", "per_shot_synth", "hybrid_budgeted")
@@ -100,6 +102,54 @@ class Actor:
 
 
 @dataclass
+class Optics:
+    """Optional thin-lens parameters for a camera. Distances in meters."""
+
+    focal_length_mm: float | None = None
+    sensor_width_mm: float | None = None
+    focus_distance_m: float | None = None
+    f_stop: float | None = None
+    lens_model: str | None = None
+
+    def to_dict(self) -> dict:
+        out: dict[str, Any] = {}
+        for key in ("focal_length_mm", "sensor_width_mm", "focus_distance_m", "f_stop", "lens_model"):
+            value = getattr(self, key)
+            if value is not None:
+                out[key] = value
+        return out
+
+
+@dataclass
+class Keyframe:
+    """One camera (and optional subject) key on a shot's motion path."""
+
+    frame: int
+    camera_pos: Vec3
+    look_at: Vec3
+    fov_deg: float | None = None
+    focus_distance: float | None = None
+    f_stop: float | None = None
+    subject_offsets: dict[str, Vec3] = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        out: dict[str, Any] = {
+            "frame": self.frame,
+            "camera_pos": list(self.camera_pos),
+            "look_at": list(self.look_at),
+        }
+        if self.fov_deg is not None:
+            out["fov_deg"] = self.fov_deg
+        if self.focus_distance is not None:
+            out["focus_distance"] = self.focus_distance
+        if self.f_stop is not None:
+            out["f_stop"] = self.f_stop
+        if self.subject_offsets:
+            out["subject_offsets"] = {k: list(v) for k, v in sorted(self.subject_offsets.items())}
+        return out
+
+
+@dataclass
 class Camera:
     position: Vec3
     look_at: Vec3
@@ -109,9 +159,10 @@ class Camera:
     far: float = 1000.0
     projection: str = "pinhole"
     roll_deg: float = 0.0
+    optics: Optics | None = None
 
     def to_dict(self) -> dict:
-        return {
+        out: dict[str, Any] = {
             "position": list(self.position),
             "look_at": list(self.look_at),
             "fov_y_deg": self.fov_y_deg,
@@ -121,6 +172,9 @@ class Camera:
             "projection": self.projection,
             "roll_deg": self.roll_deg,
         }
+        if self.optics is not None:
+            out["optics"] = self.optics.to_dict()
+        return out
 
 
 @dataclass
@@ -130,15 +184,23 @@ class Shot:
     subjects: list[str] = field(default_factory=list)
     duration_s: float = 1.0
     cut: str = "hard"
+    keyframes: list[Keyframe] = field(default_factory=list)
+
+    @property
+    def has_motion(self) -> bool:
+        return len(self.keyframes) >= 2
 
     def to_dict(self) -> dict:
-        return {
+        out: dict[str, Any] = {
             "id": self.id,
             "camera": self.camera.to_dict(),
             "subjects": list(self.subjects),
             "duration_s": self.duration_s,
             "cut": self.cut,
         }
+        if self.keyframes:
+            out["keyframes"] = [k.to_dict() for k in self.keyframes]
+        return out
 
 
 @dataclass
@@ -199,6 +261,7 @@ class SceneIR:
     severity_overrides: dict[str, str] = field(default_factory=dict)
     diagnostics: list[dict[str, Any]] = field(default_factory=list)
     schema_version: str = "0.1"
+    render: RenderSettings = field(default_factory=RenderSettings)
 
     def actor(self, actor_id: str) -> Actor | None:
         for a in self.actors:
@@ -237,4 +300,6 @@ class SceneIR:
             out["severity_overrides"] = dict(self.severity_overrides)
         if self.diagnostics:
             out["diagnostics"] = list(self.diagnostics)
+        if not self.render.is_default:
+            out["render"] = self.render.to_dict()
         return out

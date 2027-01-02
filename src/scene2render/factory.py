@@ -13,6 +13,7 @@ from scene2render.exporters.video_tensors import VideoTensorsExporter
 from scene2render.gates.axis_180 import Axis180Gate
 from scene2render.gates.engine import GateEngine
 from scene2render.gates.framing import FramingGate
+from scene2render.gates.motion import MotionContinuityGate
 from scene2render.ingestors.yaml_blocking import YamlBlockingIngestor
 from scene2render.ir.normalizer import DefaultFrameNormalizer
 from scene2render.pipeline import Pipeline
@@ -27,7 +28,7 @@ def build_pipeline(
     device: str | None = None, quarantine_dropped: int | None = None, target: str = "animatronic"
 ) -> Pipeline:
     backend, fallback = select_backend(device)
-    engine = GateEngine([FramingGate(), Axis180Gate()])
+    engine = GateEngine([FramingGate(), Axis180Gate(), MotionContinuityGate()])
     if quarantine_dropped is not None:
         engine.quarantine_dropped = quarantine_dropped
     if target in ("animatronic", "default_pass"):

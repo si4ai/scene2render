@@ -190,7 +190,18 @@ class DeterministicFrameAuditor(FrameAuditor):
                 findings.append(AuditFinding("frame_missing", "error", shot, 0.0, 1.0, "no rendered frame for this shot"))
                 seq.append({"shot": shot, "ref_order": _color_order(ref_labels), "cand_order": None, "flipped": None})
                 continue
-            cand = _resize_like(_load_rgb(cand_path), ref.shape[:2])
+            cand_raw = _load_rgb(cand_path)
+            ref_h, ref_w = ref.shape[:2]
+            cand_h, cand_w = cand_raw.shape[:2]
+            if cand_h > 0 and ref_h > 0:
+                ref_aspect = ref_w / ref_h
+                cand_aspect = cand_w / cand_h
+                if abs(ref_aspect - cand_aspect) / ref_aspect > 0.02:
+                    findings.append(AuditFinding(
+                        "aspect_mismatch", "error", shot, cand_aspect, ref_aspect,
+                        "rendered frame aspect ratio does not match the reference pass",
+                    ))
+            cand = _resize_like(cand_raw, ref.shape[:2])
             cand_pal = _palette_mask(cand, colors)
             if cand_pal is not None:
                 cand_mask, cand_labels = cand_pal
