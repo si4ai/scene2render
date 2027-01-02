@@ -13,6 +13,7 @@ from typing import Any
 from scene2render import __version__
 from scene2render.emitters.default_pass import DefaultPassEmitter
 from scene2render.errors import Scene2RenderError
+from scene2render.exporters.editorial import write_editorial_handoffs
 from scene2render.exporters.parity import default_pass_parity
 from scene2render.gates.engine import GateReport
 from scene2render.interfaces import TargetExporter
@@ -96,9 +97,13 @@ class DefaultAnimatronicExporter(TargetExporter):
         report.parity_dropped = dropped
         quarantined = report.quarantined
 
+        image_format = str(options.get("image_format") or "png")
+        video_format = str(options.get("video_format") or "none")
         t_raster = time.perf_counter()
-        self.emitter.emit(scene, payload)
+        self.emitter.emit(scene, payload, image_format=image_format, video_format=video_format)
         raster_ms = (time.perf_counter() - t_raster) * 1000.0
+        if scene.all_dialogue() or scene.all_interactions():
+            write_editorial_handoffs(scene, bundle)
 
         (bundle / "ir.scene.json").write_text(json.dumps(scene.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
         (bundle / "parity_report.json").write_text(json.dumps(parity, indent=2, sort_keys=True) + "\n", encoding="utf-8")

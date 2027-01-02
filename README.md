@@ -277,6 +277,18 @@ render:
 
 The resolved width, height, and fps set the default pass PNG size, the `video_tensors` array shapes and `tensor_manifest.json` resolution and fps, the `blender_bpy` payload resolution and `render.fps`, and the `resolve_fusion` manifest, comp frame rate, render range, and `Renderer3D` width and height. `audit` compares frames at the reference pass size and reports `aspect_mismatch` when a frame's aspect differs from the reference.
 
+## 4D animatronic, dialogue, scene config, and editorial handoffs
+
+The built-in `default_pass` (`animatronic`) renderer renders true 4D (3D + time) articulated mannequins and 3D props with pixel-aligned `id`, `depth`, `normal`, and shaded preview passes, perspective floor grid, contact shadows, active-speaker 3D ground rings, and burned-in dialogue subtitles.
+
+- **Optional `config` block:** `style` (`cel_outline` default, `storyboard_line`, `shaded_3d`), `color_space` (`srgb`, `rec709`, `linear`, `acescg`), `coordinates` (`units`, `up_axis`, `handedness`), `quality` (`seed`, `samples`, `preset`), `lighting` (key/fill/rim/ambient/background), and `tolerances` (safe margins, 180-degree leeway, audit thresholds).
+- **Character `appearance`:** optional `outfit` (`casual`, `dress`, `coat`, `tunic`), `hair` (`none`, `short`, `long`, `bun`, `ponytail`), and extensible `accessories` (built-in 3D primitives for `necklace`, `hat`, `pirate_hat`, `glasses`, `eyepatch`, `scarf`, `backpack`, plus arbitrary custom strings preserved in IR and manifests).
+- **Props, interactions, and dialogue:** `interactions` supports `hold`, `hand_off`, `place`, `look_at`, and `orbit` across `start_frame..end_frame`; `dialogue` accepts frame or second ranges, drives the active-speaker ground ring and subtitles, and emits `editorial/dialogue.srt`, `editorial/cut_list.edl`, and `editorial/timeline.otio.json`.
+- **Media output:** `scene2render export` accepts `--image-format png|jpeg` and `--video none|mov|mp4` (uses `ffmpeg` when requested).
+- **`adobe_slots` target:** emits `adobe/slot_manifest.json`, `adobe/build_comp.jsx`, editorial files, preview/id passes, and honest `parity_report.json` downgrades (schema-tested only; not live-app-verified).
+
+The golden 4D fixture is `fixtures/mom_and_child.yaml`.
+
 ## Docker
 
 ```text

@@ -413,6 +413,17 @@ class ResolveFusionExporter(TargetExporter):
                 "loader_paths": "relative to the fusion/ directory",
             },
             "subjects": scene_subjects(scene),
+            "scene_config": scene.config.to_dict(),
+            "actors": [a.to_dict() for a in scene.actors],
+            "interactions": [i.to_dict() for i in scene.all_interactions()],
+            "dialogue": [d.to_dict() for d in scene.all_dialogue()],
+            "markers": [
+                {"frame": d.start_frame, "kind": "dialogue", "speaker": d.speaker, "text": d.text, "shot_id": d.shot_id}
+                for d in scene.all_dialogue()
+            ] + [
+                {"frame": i.start_frame, "kind": "interaction", "interaction": i.kind, "prop_id": i.prop_id, "shot_id": i.shot_id}
+                for i in scene.all_interactions()
+            ],
             "shots": shots_meta,
         }
         (fusion / "fusion_manifest.json").write_text(json.dumps(manifest_f, indent=2, sort_keys=True) + "\n", encoding="utf-8")

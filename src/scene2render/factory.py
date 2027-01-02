@@ -1,10 +1,11 @@
-"""Factory: the only place that names concrete implementations."""
+"""Factory: builds the concrete Pipeline from the abstract contracts."""
 
 from __future__ import annotations
 
 from scene2render.compute import select_backend
 from scene2render.emitters.default_pass import DefaultPassEmitter
 from scene2render.errors import Scene2RenderError
+from scene2render.exporters.adobe_slots import AdobeSlotsExporter
 from scene2render.exporters.blender_bpy import DEVICES as BLENDER_DEVICES
 from scene2render.exporters.blender_bpy import BlenderBpyExporter
 from scene2render.exporters.bundle import DefaultAnimatronicExporter
@@ -21,7 +22,7 @@ from scene2render.runtime.post_audit import DeterministicFrameAuditor, FrameAudi
 from scene2render.solvers.rig_gaze import RigGazeSolver
 
 
-TARGETS = ("animatronic", "default_pass", "video_tensors", "blender_bpy", "resolve_fusion")
+TARGETS = ("animatronic", "default_pass", "video_tensors", "blender_bpy", "resolve_fusion", "adobe_slots")
 
 
 def build_pipeline(
@@ -42,6 +43,8 @@ def build_pipeline(
         exporter = BlenderBpyExporter(device=requested)
     elif target == "resolve_fusion":
         exporter = ResolveFusionExporter()
+    elif target == "adobe_slots":
+        exporter = AdobeSlotsExporter(DefaultPassEmitter(backend))
     else:
         raise Scene2RenderError(f"unknown target: {target}")
     exporter.compute_fallback = fallback

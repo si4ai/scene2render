@@ -206,6 +206,17 @@ def build_payload(scene: SceneIR, device: str) -> dict[str, Any]:
             "camera": "blender camera looks down local -Z, local +Y up, local +X right; rotation_matrix columns are right, up, -forward",
             "hull_position": "base center",
         },
+        "scene_config": scene.config.to_dict(),
+        "actor_appearances": {a.id: a.appearance.to_dict() for a in scene.actors if not a.appearance.is_default},
+        "interactions": [i.to_dict() for i in scene.all_interactions()],
+        "dialogue": [d.to_dict() for d in scene.all_dialogue()],
+        "timeline_markers": [
+            {"frame": d.start_frame, "name": f"dialogue:{d.speaker}", "text": d.text, "shot_id": d.shot_id}
+            for d in scene.all_dialogue()
+        ] + [
+            {"frame": i.start_frame, "name": f"interaction:{i.kind}:{i.prop_id}", "shot_id": i.shot_id}
+            for i in scene.all_interactions()
+        ],
         "render": {
             "engine": "CYCLES",
             "device": device,

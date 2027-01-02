@@ -173,3 +173,27 @@ keyframe
 keyframes
 dockerfile
 blender
+# ordinary words and code identifiers in milestone 4 files.
+arms
+auto
+bottom
+changelog
+detect
+editorial
+here
+implements
+interaction
+marker
+milestone
+prim
+render
+stack
+steady
+summary
+thanks
+time
+timed
+timeline
+track
+verification
+video

@@ -1,4 +1,4 @@
-"""Built-in deterministic CPU animatronic proxy renderer."""
+"""Built-in deterministic CPU 4D (3D + time) animatronic proxy renderer."""
 
 from __future__ import annotations
 
@@ -9,9 +9,11 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from scene2render.compute import CpuBackend
+from scene2render.emitters.mannequin_3d import render_frame_4d
+from scene2render.emitters.media import encode_video, save_image
 from scene2render.interfaces import ComputeBackend, SpatialEmitter
-from scene2render.ir.models import Hull, SceneIR, Shot
-from scene2render.ir.visibility import camera_basis, project, ray_aabb
+from scene2render.ir.models import SceneIR, Shot
+from scene2render.ir.visibility import camera_basis
 
 WIDTH = 320
 HEIGHT = 180
@@ -76,6 +78,21 @@ def _normal_at(point: np.ndarray, lo, hi) -> np.ndarray:
     return normals[face]
 
 
+def shot_frame_count(scene: SceneIR, shot: Shot) -> int:
+    """Return total frame count for a 4D shot (1 for static shots with no beats)."""
+    has_4d = shot.has_motion or bool(scene.all_interactions(shot)) or bool(scene.all_dialogue(shot))
+    if not has_4d:
+        return 1
+    max_end = int(round(max(shot.duration_s, 1.0 / scene.render.fps) * scene.render.fps))
+    if shot.keyframes:
+        max_end = max(max_end, shot.keyframes[-1].frame + 1)
+    for inter in scene.all_interactions(shot):
+        max_end = max(max_end, inter.end_frame + 1)
+    for line in scene.all_dialogue(shot):
+        max_end = max(max_end, line.end_frame + 1)
+    return max(1, max_end)
+
+
 class DefaultPassEmitter(SpatialEmitter):
     name = "default_pass"
 
@@ -90,121 +107,100 @@ class DefaultPassEmitter(SpatialEmitter):
             return self.width, self.height
         return int(render.width), int(render.height)
 
-    def render_shot(self, scene: SceneIR, shot: Shot) -> dict[str, Image.Image]:
+    def render_shot(self, scene: SceneIR, shot: Shot, frame_idx: int = 0) -> dict[str, Image.Image]:
         w, h = self._output_size(scene)
-        basis, origin, dirs = _rays(shot, w, h)
-        hulls = scene.all_hulls()
-        best_t = np.full((h, w), np.inf)
-        best_i = np.full((h, w), -1, dtype=int)
-        for i, hull in enumerate(hulls):
-            lo, hi = hull.bounds()
-            hit, t = _hit_aabb(origin, dirs, lo, hi)
-            closer = hit & (t < best_t)
-            best_t = np.where(closer, t, best_t)
-            best_i = np.where(closer, i, best_i)
+        total = shot_frame_count(scene, shot)
+        return render_frame_4d(
+            scene,
+            shot,
+            w,
+            h,
+            frame_idx=frame_idx,
+            total_frames=total,
+            instance_color_fn=instance_color,
+            bg_id=BG,
+        )
 
-        ids = np.zeros((h, w, 3), dtype=np.uint8)
-        ids[:] = BG
-        depth = np.zeros((h, w), dtype=np.uint8)
-        normals = np.zeros((h, w, 3), dtype=np.uint8)
-        normals[:] = (128, 128, 255)
-        hit_any = best_i >= 0
-        if hit_any.any():
-            finite = best_t[hit_any]
-            dmin, dmax = float(finite.min()), float(finite.max())
-            span = max(dmax - dmin, 1e-6)
-            norm_d = np.zeros((h, w))
-            norm_d[hit_any] = 1.0 - (best_t[hit_any] - dmin) / span
-            depth[hit_any] = np.clip(norm_d[hit_any] * 255.0, 0, 255).astype(np.uint8)
-        points = origin + dirs * np.where(hit_any, best_t, 0.0)[..., None]
-        for i, hull in enumerate(hulls):
-            mask = best_i == i
-            if not mask.any():
-                continue
-            ids[mask] = instance_color(hull.id)
-            lo, hi = hull.bounds()
-            n = _normal_at(points, lo, hi)
-            enc = np.clip((n * 0.5 + 0.5) * 255.0, 0, 255).astype(np.uint8)
-            normals[mask] = enc[mask]
-
-        overlay = Image.fromarray(ids, "RGB")
-        draw = ImageDraw.Draw(overlay)
-        self._draw_axis(draw, scene, shot, basis, w, h)
-        self._draw_gaze(draw, scene, shot, basis, w, h)
-        draw.rectangle([0, 0, w - 1, 12], fill=(0, 0, 0))
-        draw.text((3, 1), f"{shot.id}  t=0.00s", fill=(240, 240, 240))
-        return {
-            "id": Image.fromarray(ids, "RGB"),
-            "depth": Image.fromarray(depth, "L"),
-            "normal": Image.fromarray(normals, "RGB"),
-            "overlay": overlay,
-        }
-
-    def _draw_axis(self, draw, scene: SceneIR, shot: Shot, basis, w: int | None = None, h: int | None = None) -> None:
-        pair = scene.axis_subjects
-        if pair is None and len(scene.actors) >= 2:
-            pair = (scene.actors[0].id, scene.actors[1].id)
-        if not pair:
-            return
-        a = scene.actor(pair[0])
-        b = scene.actor(pair[1])
-        if not a or not b:
-            return
-        pa = project(basis, a.hull.transform.position)
-        pb = project(basis, b.hull.transform.position)
-        if pa and pb:
-            draw.line(
-                [(pa[0] * (w or self.width), pa[1] * (h or self.height)), (pb[0] * (w or self.width), pb[1] * (h or self.height))],
-                fill=(255, 210, 40),
-                width=1,
-            )
-
-    def _draw_gaze(self, draw, scene: SceneIR, shot: Shot, basis, w: int | None = None, h: int | None = None) -> None:
-        for actor in scene.actors:
-            if actor.gaze is None:
-                continue
-            eye = actor.eye()
-            tip = (eye[0] + actor.gaze[0] * 0.8, eye[1] + actor.gaze[1] * 0.8, eye[2] + actor.gaze[2] * 0.8)
-            p0 = project(basis, eye)
-            p1 = project(basis, tip)
-            if p0 and p1:
-                draw.line(
-                    [(p0[0] * (w or self.width), p0[1] * (h or self.height)), (p1[0] * (w or self.width), p1[1] * (h or self.height))],
-                    fill=(80, 220, 255),
-                    width=2,
-                )
-
-    def emit(self, scene: SceneIR, out_dir: Path) -> list[Path]:
+    def emit(
+        self,
+        scene: SceneIR,
+        out_dir: Path,
+        *,
+        image_format: str = "png",
+        video_format: str = "none",
+        max_sequence_frames: int = 60,
+    ) -> list[Path]:
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         written: list[Path] = []
         tiles: list[Image.Image] = []
+        tile_labels: list[str] = []
+        seq_frames: list[Path] = []
+
         for shot in scene.shots:
-            passes = self.render_shot(scene, shot)
+            total = shot_frame_count(scene, shot)
+            passes = self.render_shot(scene, shot, frame_idx=0)
             for name, image in passes.items():
-                path = out_dir / f"{shot.id}.{name}.png"
-                image.save(path, format="PNG")
-                written.append(path)
-            tiles.append(passes["overlay"])
-        sheet = self.contact_sheet(scene, tiles)
-        sheet_path = out_dir / "contact_sheet.png"
-        sheet.save(sheet_path, format="PNG")
+                if name == "overlay":
+                    path = save_image(image, out_dir / f"{shot.id}.{name}", image_format)
+                    written.append(path)
+                    if image_format != "png":
+                        png_path = out_dir / f"{shot.id}.{name}.png"
+                        image.save(png_path, format="PNG")
+                        written.append(png_path)
+                else:
+                    path = out_dir / f"{shot.id}.{name}.png"
+                    image.save(path, format="PNG")
+                    written.append(path)
+
+            if total > 1 or video_format in {"mov", "mp4"}:
+                frames_dir = out_dir / "frames"
+                frames_dir.mkdir(parents=True, exist_ok=True)
+                n_render = min(total, max_sequence_frames)
+                sample_indices = sorted({0, n_render // 2, n_render - 1})
+                for fidx in range(n_render):
+                    fp_passes = passes if fidx == 0 else self.render_shot(scene, shot, frame_idx=fidx)
+                    fpath = save_image(fp_passes["overlay"], frames_dir / f"{shot.id}_f{fidx:04d}", image_format)
+                    written.append(fpath)
+                    seq_frames.append(fpath)
+                    if fidx in sample_indices:
+                        tiles.append(fp_passes["overlay"])
+                        tile_labels.append(f"{shot.id} f{fidx:04d}")
+            else:
+                tiles.append(passes["overlay"])
+                tile_labels.append(shot.id)
+
+        sheet = self.contact_sheet(scene, tiles, labels=tile_labels)
+        sheet_path = save_image(sheet, out_dir / "contact_sheet", image_format)
         written.append(sheet_path)
+        if image_format != "png":
+            sheet_png = out_dir / "contact_sheet.png"
+            sheet.save(sheet_png, format="PNG")
+            written.append(sheet_png)
+
+        if video_format in {"mov", "mp4"}:
+            vid_path = encode_video(seq_frames, out_dir / "animatic", scene.render.fps, video_format)
+            written.append(vid_path)
         return written
 
-    def contact_sheet(self, scene: SceneIR, tiles: list[Image.Image]) -> Image.Image:
+    def contact_sheet(
+        self,
+        scene: SceneIR,
+        tiles: list[Image.Image],
+        labels: list[str] | None = None,
+    ) -> Image.Image:
         n = max(len(tiles), 1)
         cols = min(n, 3)
         tile_w, tile_h = self._output_size(scene)
         rows = (n + cols - 1) // cols
-        label_h = 14
-        sheet = Image.new("RGB", (cols * tile_w, rows * (tile_h + label_h)), (8, 8, 10))
+        label_h = 16
+        sheet = Image.new("RGB", (cols * tile_w, rows * (tile_h + label_h)), (14, 16, 20))
         draw = ImageDraw.Draw(sheet)
         for i, tile in enumerate(tiles):
             r, c = divmod(i, cols)
             x = c * tile_w
             y = r * (tile_h + label_h)
             sheet.paste(tile, (x, y))
-            shot = scene.shots[i]
-            draw.text((x + 3, y + tile_h + 1), f"{i + 1} {shot.id}", fill=(230, 230, 230))
+            label = labels[i] if labels and i < len(labels) else scene.shots[min(i, len(scene.shots) - 1)].id
+            draw.text((x + 4, y + tile_h + 2), f"{i + 1} {label}", fill=(230, 234, 240))
         return sheet
