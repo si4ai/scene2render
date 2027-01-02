@@ -188,6 +188,9 @@ class DialogueLine:
     end_frame: int
     listener: str | None = None
     shot_id: str | None = None
+    start_s: float | None = None
+    end_s: float | None = None
+    end_default_1s: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {

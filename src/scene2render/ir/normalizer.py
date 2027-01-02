@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Callable
 
 from scene2render.errors import Scene2RenderError
@@ -52,6 +53,21 @@ def _opt_rgb(value: Any, what: str) -> tuple[int, int, int] | None:
     if any(c < 0 or c > 255 for c in out):
         raise Scene2RenderError(f"{what} must be between 0 and 255")
     return (out[0], out[1], out[2])
+
+
+
+def _require_path_id(value: str, what: str) -> str:
+    """reject identifiers that would escape an output directory when used in a path."""
+    if (
+        not value
+        or value in {".", ".."}
+        or "/" in value
+        or "\\" in value
+        or "\x00" in value
+        or Path(value).is_absolute()
+    ):
+        raise Scene2RenderError(f"{what} is not a safe path identifier: {value!r}")
+    return value
 
 
 def _parse_appearance(raw: Any, actor_id: str) -> CharacterAppearance:
@@ -133,17 +149,23 @@ def _parse_dialogue(raw_list: Any, fps: float, shot_id: str | None = None) -> li
         text = str(item.get("text") or "")
         if not speaker or not text:
             raise Scene2RenderError("dialogue line requires speaker and text")
+        start_s = None
+        end_s = None
+        end_default_1s = False
         if "start_frame" in item:
             sf = int(item["start_frame"])
         elif "start_s" in item:
-            sf = int(round(float(item["start_s"]) * fps))
+            start_s = float(item["start_s"])
+            sf = int(round(start_s * fps))
         else:
             sf = 0
         if "end_frame" in item:
             ef = int(item["end_frame"])
         elif "end_s" in item:
-            ef = int(round(float(item["end_s"]) * fps))
+            end_s = float(item["end_s"])
+            ef = int(round(end_s * fps))
         else:
+            end_default_1s = True
             ef = sf + int(round(fps))
         if sf < 0 or ef < sf:
             raise Scene2RenderError(f"dialogue frame range invalid: {sf}..{ef}")
@@ -155,6 +177,9 @@ def _parse_dialogue(raw_list: Any, fps: float, shot_id: str | None = None) -> li
                 end_frame=ef,
                 listener=str(item["listener"]) if item.get("listener") else None,
                 shot_id=str(item["shot_id"]) if item.get("shot_id") else shot_id,
+                start_s=start_s,
+                end_s=end_s,
+                end_default_1s=end_default_1s,
             )
         )
     return out
@@ -224,6 +249,7 @@ class DefaultFrameNormalizer(FrameNormalizer):
         scene_id = raw.get("scene_id") or raw.get("id")
         if not isinstance(scene_id, str) or not scene_id:
             raise Scene2RenderError("scene_id is required")
+        _require_path_id(scene_id, "scene_id")
 
         config = resolve_scene_config(raw.get("config"))
         render = resolve_render(raw.get("render"))
@@ -390,6 +416,7 @@ class DefaultFrameNormalizer(FrameNormalizer):
             if "position" not in cam or "look_at" not in cam:
                 raise Scene2RenderError(f"shot {item.get('id')} camera needs position and look_at")
             shot_id = str(item.get("id", f"shot_{len(shots) + 1}"))
+            _require_path_id(shot_id, "shot id")
             camera = Camera(
                 position=conv(cam["position"], "camera position"),
                 look_at=conv(cam["look_at"], "camera look_at"),

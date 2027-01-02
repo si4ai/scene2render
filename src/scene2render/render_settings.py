@@ -217,10 +217,27 @@ def resolve_render(
     )
 
 
+
+def retime_dialogue_seconds(scene, fps: float) -> None:
+    """recompute dialogue frames that were authored in seconds for the current fps."""
+    lines = list(getattr(scene, "dialogue", []) or [])
+    for shot in scene.shots:
+        lines.extend(shot.dialogue)
+    for line in lines:
+        if getattr(line, "start_s", None) is not None:
+            line.start_frame = int(round(line.start_s * fps))
+        if getattr(line, "end_s", None) is not None:
+            line.end_frame = int(round(line.end_s * fps))
+        elif getattr(line, "end_default_1s", False):
+            line.end_frame = line.start_frame + int(round(fps))
+
+
 def apply_cli_overrides(scene, *, fps=None, aspect=None, size=None) -> None:
     """override a scene's render settings from CLI flags, in place."""
     if fps is None and aspect is None and size is None:
         return
+    if fps is not None:
+        retime_dialogue_seconds(scene, parse_fps(fps))
     current = scene.render
     if aspect is None and size is None:
         current.fps = parse_fps(fps)
