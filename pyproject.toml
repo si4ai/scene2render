@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scene2render"
-version = "0.0.1"
+version = "0.1.0"
 description = "Scene blocking in, verified shot bundles out: a deterministic spatial pre-flight, continuity compiler, and signed bundle exporter."
 readme = "README.md"
 license = "MIT"
@@ -18,9 +18,14 @@ classifiers = [
     "Operating System :: OS Independent",
     "Environment :: Console",
 ]
-dependencies = []
+dependencies = [
+    "numpy>=1.26",
+    "Pillow>=10",
+    "PyYAML>=6",
+]
 
 [project.optional-dependencies]
+gpu = ["numpy>=1.26"]
 dev = ["pytest>=8", "pytest-xdist>=3"]
 
 [project.scripts]
@@ -33,6 +38,9 @@ Issues = "https://github.com/si4ai/scene2render/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/scene2render"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/scene2render", "schemas", "tests", "README.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

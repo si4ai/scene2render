@@ -1,0 +1,368 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/si4ai/scene2render/schemas/scene_ir.v0.1.schema.json",
+  "title": "scene2render Scene IR v0.1",
+  "description": "Canonical scene: right-handed, Y-up, meters, seconds.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "scene_id",
+    "frame",
+    "actors",
+    "shots"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "scene_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "frame": {
+      "type": "object",
+      "required": [
+        "up",
+        "handedness",
+        "units",
+        "time_units"
+      ],
+      "properties": {
+        "up": {
+          "const": "y_up"
+        },
+        "handedness": {
+          "const": "right"
+        },
+        "units": {
+          "const": "meters"
+        },
+        "time_units": {
+          "const": "seconds"
+        },
+        "source": {
+          "type": "object"
+        },
+        "drift_tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "license": {
+      "$ref": "#/$defs/license"
+    },
+    "actors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/actor"
+      }
+    },
+    "hulls": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hull"
+      }
+    },
+    "shots": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/shot"
+      }
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relation"
+      }
+    },
+    "axis": {
+      "type": "object",
+      "properties": {
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "lighting": {
+      "$ref": "#/$defs/lighting"
+    },
+    "disocclusion_policy": {
+      "enum": [
+        "lock_to_cache",
+        "per_shot_synth",
+        "hybrid_budgeted"
+      ]
+    },
+    "provenance": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/provenance"
+      }
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "transform": {
+      "type": "object",
+      "required": [
+        "position"
+      ],
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation_deg": {
+          "$ref": "#/$defs/vec3"
+        },
+        "scale": {
+          "$ref": "#/$defs/vec3"
+        }
+      }
+    },
+    "hull": {
+      "type": "object",
+      "required": [
+        "id",
+        "shape",
+        "transform"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "shape": {
+          "enum": [
+            "box",
+            "capsule"
+          ]
+        },
+        "transform": {
+          "$ref": "#/$defs/transform"
+        },
+        "size": {
+          "$ref": "#/$defs/vec3"
+        },
+        "radius": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "static": {
+          "type": "boolean"
+        }
+      }
+    },
+    "actor": {
+      "type": "object",
+      "required": [
+        "id",
+        "hull"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "hull": {
+          "$ref": "#/$defs/hull"
+        },
+        "facing": {
+          "$ref": "#/$defs/vec3"
+        },
+        "look_at": {
+          "type": "string"
+        },
+        "gaze_limits_deg": {
+          "type": "object",
+          "properties": {
+            "yaw": {
+              "type": "number"
+            },
+            "pitch": {
+              "type": "number"
+            }
+          }
+        },
+        "appearance_bank": {
+          "type": "string"
+        }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "required": [
+        "position",
+        "look_at"
+      ],
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/vec3"
+        },
+        "look_at": {
+          "$ref": "#/$defs/vec3"
+        },
+        "fov_y_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180
+        },
+        "aspect": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "near": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "far": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "projection": {
+          "enum": [
+            "pinhole",
+            "fisheye",
+            "anamorphic",
+            "equirectangular"
+          ]
+        },
+        "roll_deg": {
+          "type": "number"
+        }
+      }
+    },
+    "shot": {
+      "type": "object",
+      "required": [
+        "id",
+        "camera"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "camera": {
+          "$ref": "#/$defs/camera"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "duration_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cut": {
+          "enum": [
+            "hard",
+            "match",
+            "continuous"
+          ]
+        },
+        "severity_overrides": {
+          "type": "object"
+        }
+      }
+    },
+    "relation": {
+      "type": "object",
+      "required": [
+        "kind",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "look_at",
+            "eyeline",
+            "contact",
+            "parent"
+          ]
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "field",
+        "source"
+      ],
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "measured",
+            "computed",
+            "estimated",
+            "downgraded"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "lighting": {
+      "type": "object",
+      "properties": {
+        "provenance": {
+          "enum": [
+            "baked",
+            "dynamic",
+            "inferred"
+          ]
+        },
+        "environment_ref": {
+          "type": "string"
+        }
+      }
+    },
+    "license": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "attribution": {
+          "type": "string"
+        },
+        "usage_terms": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

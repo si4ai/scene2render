@@ -1,0 +1,1 @@
+"""Spatial proxy emitters."""
