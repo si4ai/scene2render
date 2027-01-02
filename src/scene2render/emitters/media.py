@@ -63,6 +63,8 @@ def encode_video(frame_paths: list[Path], out_path: Path, fps: float, video_form
         "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         "-r",
         f"{fps:g}",
+        "-frames:v",
+        str(len(frame_paths)),
         "-c:v",
         "libx264",
         "-pix_fmt",

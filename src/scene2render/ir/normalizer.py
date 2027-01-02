@@ -6,6 +6,7 @@ from typing import Any, Callable
 
 from scene2render.errors import Scene2RenderError
 from scene2render.interfaces import FrameNormalizer
+from scene2render.ir.identifiers import validate_identifier
 from scene2render.ir.models import (
     HAIR_KINDS,
     INTERACTION_KINDS,
@@ -133,17 +134,22 @@ def _parse_dialogue(raw_list: Any, fps: float, shot_id: str | None = None) -> li
         text = str(item.get("text") or "")
         if not speaker or not text:
             raise Scene2RenderError("dialogue line requires speaker and text")
+        start_s = end_s = None
+        default_end = False
         if "start_frame" in item:
             sf = int(item["start_frame"])
         elif "start_s" in item:
-            sf = int(round(float(item["start_s"]) * fps))
+            start_s = float(item["start_s"])
+            sf = int(round(start_s * fps))
         else:
             sf = 0
         if "end_frame" in item:
             ef = int(item["end_frame"])
         elif "end_s" in item:
-            ef = int(round(float(item["end_s"]) * fps))
+            end_s = float(item["end_s"])
+            ef = int(round(end_s * fps))
         else:
+            default_end = True
             ef = sf + int(round(fps))
         if sf < 0 or ef < sf:
             raise Scene2RenderError(f"dialogue frame range invalid: {sf}..{ef}")
@@ -155,6 +161,9 @@ def _parse_dialogue(raw_list: Any, fps: float, shot_id: str | None = None) -> li
                 end_frame=ef,
                 listener=str(item["listener"]) if item.get("listener") else None,
                 shot_id=str(item["shot_id"]) if item.get("shot_id") else shot_id,
+                start_s=start_s,
+                end_s=end_s,
+                default_end=default_end,
             )
         )
     return out
@@ -224,6 +233,7 @@ class DefaultFrameNormalizer(FrameNormalizer):
         scene_id = raw.get("scene_id") or raw.get("id")
         if not isinstance(scene_id, str) or not scene_id:
             raise Scene2RenderError("scene_id is required")
+        validate_identifier(scene_id, "scene_id")
 
         config = resolve_scene_config(raw.get("config"))
         render = resolve_render(raw.get("render"))
@@ -327,7 +337,7 @@ class DefaultFrameNormalizer(FrameNormalizer):
         for item in items:
             if not isinstance(item, dict) or "id" not in item:
                 raise Scene2RenderError("each actor needs an id")
-            aid = str(item["id"])
+            aid = validate_identifier(str(item["id"]), "actor id")
             hull_raw = item.get("hull") if isinstance(item.get("hull"), dict) else item
             pos = conv(hull_raw.get("position", item.get("position", [0, 0, 0])), f"actor {aid} position")
             shape = str(hull_raw.get("shape", "capsule"))
@@ -365,7 +375,7 @@ class DefaultFrameNormalizer(FrameNormalizer):
     def _parse_hulls(self, items: list[Any], conv: Callable, scale: float) -> list[Hull]:
         hulls: list[Hull] = []
         for item in items:
-            hid = str(item.get("id"))
+            hid = validate_identifier(str(item.get("id")), "prop id")
             pos = conv(item.get("position", [0, 0, 0]), f"hull {hid} position")
             size = tuple(float(c) * scale for c in vec3(item.get("size", [1, 1, 1]), "size"))
             hulls.append(
@@ -389,7 +399,7 @@ class DefaultFrameNormalizer(FrameNormalizer):
             cam = item.get("camera") or {}
             if "position" not in cam or "look_at" not in cam:
                 raise Scene2RenderError(f"shot {item.get('id')} camera needs position and look_at")
-            shot_id = str(item.get("id", f"shot_{len(shots) + 1}"))
+            shot_id = validate_identifier(str(item.get("id", f"shot_{len(shots) + 1}")), "shot id")
             camera = Camera(
                 position=conv(cam["position"], "camera position"),
                 look_at=conv(cam["look_at"], "camera look_at"),

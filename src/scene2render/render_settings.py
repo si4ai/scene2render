@@ -217,10 +217,30 @@ def resolve_render(
     )
 
 
+def _retime_dialogue(scene, fps: float) -> None:
+    changes = []
+    for line in scene.all_dialogue():
+        start = line.start_frame if line.start_s is None else int(round(line.start_s * fps))
+        if line.end_s is not None:
+            end = int(round(line.end_s * fps))
+        elif line.default_end:
+            end = start + int(round(fps))
+        else:
+            end = line.end_frame
+        if start < 0 or end < start:
+            raise Scene2RenderError(f"dialogue frame range invalid at {fps:g} fps: {start}..{end}")
+        changes.append((line, start, end))
+    for line, start, end in changes:
+        line.start_frame = start
+        line.end_frame = end
+
+
 def apply_cli_overrides(scene, *, fps=None, aspect=None, size=None) -> None:
     """override a scene's render settings from CLI flags, in place."""
     if fps is None and aspect is None and size is None:
         return
+    if fps is not None:
+        _retime_dialogue(scene, parse_fps(fps))
     current = scene.render
     if aspect is None and size is None:
         current.fps = parse_fps(fps)

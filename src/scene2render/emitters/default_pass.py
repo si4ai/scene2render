@@ -12,6 +12,7 @@ from scene2render.compute import CpuBackend
 from scene2render.emitters.mannequin_3d import render_frame_4d
 from scene2render.emitters.media import encode_video, save_image
 from scene2render.interfaces import ComputeBackend, SpatialEmitter
+from scene2render.ir.identifiers import check_output_tree, validate_scene_identifiers
 from scene2render.ir.models import SceneIR, Shot
 from scene2render.ir.visibility import camera_basis
 
@@ -128,9 +129,10 @@ class DefaultPassEmitter(SpatialEmitter):
         *,
         image_format: str = "png",
         video_format: str = "none",
-        max_sequence_frames: int = 60,
     ) -> list[Path]:
         out_dir = Path(out_dir)
+        validate_scene_identifiers(scene)
+        check_output_tree(out_dir, allow_root_link=True)
         out_dir.mkdir(parents=True, exist_ok=True)
         written: list[Path] = []
         tiles: list[Image.Image] = []
@@ -156,7 +158,7 @@ class DefaultPassEmitter(SpatialEmitter):
             if total > 1 or video_format in {"mov", "mp4"}:
                 frames_dir = out_dir / "frames"
                 frames_dir.mkdir(parents=True, exist_ok=True)
-                n_render = min(total, max_sequence_frames)
+                n_render = total
                 sample_indices = sorted({0, n_render // 2, n_render - 1})
                 for fidx in range(n_render):
                     fp_passes = passes if fidx == 0 else self.render_shot(scene, shot, frame_idx=fidx)

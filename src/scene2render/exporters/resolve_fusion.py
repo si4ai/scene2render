@@ -19,6 +19,7 @@ from scene2render.exporters.parity import STATUSES, entry
 from scene2render.exporters.video_tensors import _depth_png, _normal_png, render_controls, shot_references
 from scene2render.gates.engine import GateReport
 from scene2render.interfaces import TargetExporter
+from scene2render.ir.identifiers import check_bundle_output
 from scene2render.ir.models import Hull, SceneIR, Shot
 from scene2render.ir.visibility import camera_basis
 
@@ -355,6 +356,7 @@ class ResolveFusionExporter(TargetExporter):
     def export(self, scene: SceneIR, report: GateReport, out_dir: Path, **options: Any) -> Path:
         t0 = time.perf_counter()
         out_dir = Path(out_dir)
+        check_bundle_output(scene, out_dir, TARGET)
         bundle = out_dir / f"{scene.scene_id}.{TARGET}.bundle"
         fusion = bundle / "fusion"
         renders = bundle / "renders"
