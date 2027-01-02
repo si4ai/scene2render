@@ -39,7 +39,7 @@ def test_sequence_renders_every_frame_of_a_three_second_shot(tmp_path):
     pipe = build_pipeline()
     scene = pipe.ingest(scene_path)
     out = tmp_path / "emit"
-    pipe.exporter.emitter.emit(scene, out, video_format="mp4")
+    pipe.exporter.emitter.emit(scene, out)
     frames = sorted((out / "frames").glob("two_shot_f*.png"))
     assert len(frames) == 72
     assert frames[-1].name == "two_shot_f0071.png"
