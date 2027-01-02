@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from scene2render.ir.identifiers import check_output_tree, validate_scene_identifiers
 from scene2render.ir.models import SceneIR, Shot
 
 
@@ -130,6 +131,8 @@ def build_otio(scene: SceneIR) -> dict[str, Any]:
 
 
 def write_editorial_handoffs(scene: SceneIR, bundle_dir: Path) -> list[Path]:
+    validate_scene_identifiers(scene)
+    check_output_tree(Path(bundle_dir), allow_root_link=True)
     ed_dir = Path(bundle_dir) / "editorial"
     ed_dir.mkdir(parents=True, exist_ok=True)
     srt_path = ed_dir / "dialogue.srt"

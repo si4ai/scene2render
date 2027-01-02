@@ -17,6 +17,7 @@ from scene2render.exporters.editorial import write_editorial_handoffs
 from scene2render.exporters.parity import default_pass_parity
 from scene2render.gates.engine import GateReport
 from scene2render.interfaces import TargetExporter
+from scene2render.ir.identifiers import check_bundle_output
 from scene2render.ir.models import SceneIR
 
 DEV_KEY_ID = "dev-integrity"
@@ -84,6 +85,7 @@ class DefaultAnimatronicExporter(TargetExporter):
     def export(self, scene: SceneIR, report: GateReport, out_dir: Path, **options: Any) -> Path:
         t0 = time.perf_counter()
         out_dir = Path(out_dir)
+        check_bundle_output(scene, out_dir, "default_pass")
         bundle = out_dir / f"{scene.scene_id}.default_pass.bundle"
         payload = bundle / "payload"
         telemetry = bundle / "telemetry"

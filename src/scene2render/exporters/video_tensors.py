@@ -18,6 +18,7 @@ from scene2render.exporters.bundle import DEV_KEY, DEV_KEY_ID, load_key, sha256_
 from scene2render.exporters.parity import STATUSES, entry
 from scene2render.gates.engine import GateReport
 from scene2render.interfaces import TargetExporter
+from scene2render.ir.identifiers import check_bundle_output
 from scene2render.ir.models import SceneIR, Shot
 from scene2render.ir.visibility import camera_basis, project, visible_face_side
 from scene2render.solvers.disocclusion import DepthIdDisocclusionSolver
@@ -187,6 +188,7 @@ class VideoTensorsExporter(TargetExporter):
     def export(self, scene: SceneIR, report: GateReport, out_dir: Path, **options: Any) -> Path:
         t0 = time.perf_counter()
         out_dir = Path(out_dir)
+        check_bundle_output(scene, out_dir, TARGET)
         bundle = out_dir / f"{scene.scene_id}.{TARGET}.bundle"
         tensors = bundle / "tensors"
         renders = bundle / "renders"

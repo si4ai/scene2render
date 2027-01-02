@@ -197,3 +197,12 @@ timeline
 track
 verification
 video
+# ordinary words in comments and synthetic dialogue text.
+default
+frame
+frames
+mixed
+portable
+regression
+reject
+fix

@@ -15,6 +15,7 @@ from scene2render.exporters.bundle import DEV_KEY, DEV_KEY_ID, load_key, sha256_
 from scene2render.exporters.parity import STATUSES, entry
 from scene2render.gates.engine import GateReport
 from scene2render.interfaces import TargetExporter
+from scene2render.ir.identifiers import check_bundle_output
 from scene2render.ir.models import Hull, SceneIR, Shot
 from scene2render.ir.visibility import camera_basis
 from scene2render.solvers.optics import has_thin_lens, resolve_optics
@@ -292,6 +293,7 @@ class BlenderBpyExporter(TargetExporter):
         if device not in DEVICES:
             raise Scene2RenderError(f"unknown blender_bpy device: {device} (choose auto, cpu, cuda, optix)")
         out_dir = Path(out_dir)
+        check_bundle_output(scene, out_dir, TARGET)
         bundle = out_dir / f"{scene.scene_id}.{TARGET}.bundle"
         bdir = bundle / "blender"
         renders = bundle / "renders"

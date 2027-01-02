@@ -14,6 +14,7 @@ from scene2render.interfaces import (
     TargetExporter,
 )
 from scene2render.gates.engine import GateEngine, GateReport
+from scene2render.ir.identifiers import validate_scene_identifiers
 from scene2render.ir.models import SceneIR
 
 
@@ -42,4 +43,5 @@ class Pipeline:
     def export(self, scene: SceneIR, report: GateReport, out_dir: Path, **options: Any) -> Path:
         if self.exporter is None:
             raise RuntimeError("pipeline has no exporter")
+        validate_scene_identifiers(scene)
         return self.exporter.export(scene, report, Path(out_dir), backend=self.backend, **options)

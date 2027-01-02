@@ -106,7 +106,7 @@ def resolve_frame_state(scene: SceneIR, shot: Shot, frame_idx: int) -> FrameStat
     active_shot = shot
     if shot.has_motion:
         samples = DeterministicMotionSolver().sample_shot_frames(scene, shot)
-        clamped = max(0, min(frame_idx, len(samples) - 1))
+        clamped = max(0, min(frame_idx - samples[0].frame, len(samples) - 1))
         active_scene, active_shot = shot_at_sample(scene, shot, samples[clamped])
 
     actor_pos: dict[str, Vec3] = {}
