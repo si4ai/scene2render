@@ -1,0 +1,54 @@
+schema_version: "0.1"
+scene_id: whip_pan_disocclusion
+frame:
+  up: y_up
+  handedness: right
+  units: meters
+license:
+  id: CC-BY-4.0
+  attribution: Example Studio
+  usage_terms: Synthetic fixture.
+timing:
+  fps: 24
+  shutter_angle_deg: 180.0
+  beat_markers: []
+actors:
+  - id: actor_hidden
+    position: [0.0, 0.0, -1.5]
+    height: 1.7
+    radius: 0.26
+    facing: [0.0, 0.0, 1.0]
+hulls:
+  - id: pillar
+    shape: box
+    position: [0.0, 0.0, 1.2]
+    size: [1.4, 2.4, 0.4]
+    static: true
+shots:
+  - id: whip_pan
+    camera:
+      position: [0.0, 1.3, 5.0]
+      look_at: [0.0, 1.05, -1.5]
+      fov_y_deg: 42
+      optics:
+        focal_length_mm: 28
+        sensor_width_mm: 36
+        focus_distance_m: 6.5
+        f_stop: 4.0
+        lens_model: thin_lens
+    subjects: [actor_hidden]
+    duration_s: 0.5
+    cut: hard
+    keyframes:
+      - frame: 0
+        camera_pos: [0.0, 1.3, 5.0]
+        look_at: [-3.2, 1.05, -1.5]
+        fov_deg: 42
+      - frame: 5
+        camera_pos: [0.0, 1.3, 5.0]
+        look_at: [0.0, 1.05, -1.5]
+        fov_deg: 42
+      - frame: 11
+        camera_pos: [2.4, 1.3, 4.6]
+        look_at: [0.0, 1.05, -1.5]
+        fov_deg: 42
