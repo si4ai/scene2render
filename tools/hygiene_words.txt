@@ -167,3 +167,9 @@ tools
 translate
 value
 width
+# milestone 3 technical terms: optics, keyframes, and docker files.
+optics
+keyframe
+keyframes
+dockerfile
+blender

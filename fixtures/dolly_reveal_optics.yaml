@@ -1,0 +1,49 @@
+schema_version: "0.1"
+scene_id: dolly_reveal_optics
+frame:
+  up: y_up
+  handedness: right
+  units: meters
+license:
+  id: CC-BY-4.0
+  attribution: Example Studio
+  usage_terms: Synthetic fixture.
+actors:
+  - id: actor_far
+    position: [0.0, 0.0, -1.2]
+    height: 1.7
+    radius: 0.24
+    facing: [0.0, 0.0, 1.0]
+hulls:
+  - id: pillar
+    shape: box
+    position: [0.0, 0.0, 1.6]
+    size: [1.1, 2.0, 0.35]
+    static: true
+shots:
+  - id: dolly_reveal
+    camera:
+      position: [0.0, 1.25, 5.2]
+      look_at: [0.0, 1.05, -0.4]
+      fov_y_deg: 40
+      optics:
+        focal_length_mm: 35
+        sensor_width_mm: 36
+        focus_distance_m: 3.6
+        f_stop: 2.8
+        lens_model: thin_lens
+    subjects: [actor_far]
+    duration_s: 2.0
+    keyframes:
+      - frame: 0
+        camera_pos: [0.0, 1.25, 5.2]
+        look_at: [0.0, 1.05, -0.4]
+        fov_deg: 40
+        focus_distance: 3.6
+        f_stop: 2.8
+      - frame: 23
+        camera_pos: [2.6, 1.25, 4.6]
+        look_at: [0.0, 1.05, -0.4]
+        fov_deg: 40
+        focus_distance: 4.8
+        f_stop: 2.8

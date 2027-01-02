@@ -6,12 +6,15 @@ from typing import Any
 
 from scene2render.errors import Scene2RenderError
 from scene2render.interfaces import FrameNormalizer
+from scene2render.render_settings import resolve_render
 from scene2render.ir.models import (
     Actor,
     Camera,
     DisocclusionPolicy,
     Hull,
+    Keyframe,
     LightingProvenance,
+    Optics,
     Provenance,
     Relation,
     SceneIR,
@@ -126,11 +129,76 @@ class DefaultFrameNormalizer(FrameNormalizer):
                 )
             )
 
+        def opt_float(value: Any, what: str) -> float | None:
+            if value is None:
+                return None
+            try:
+                return float(value)
+            except (TypeError, ValueError) as exc:
+                raise Scene2RenderError(f"{what} must be a number") from exc
+
+        def parse_optics(cam: dict, shot_id: str) -> Optics | None:
+            raw_opt = cam.get("optics")
+            if raw_opt is None:
+                return None
+            if not isinstance(raw_opt, dict):
+                raise Scene2RenderError(f"shot {shot_id} camera optics must be a mapping")
+            focus = opt_float(raw_opt.get("focus_distance_m"), "focus_distance_m")
+            optics = Optics(
+                focal_length_mm=opt_float(raw_opt.get("focal_length_mm"), "focal_length_mm"),
+                sensor_width_mm=opt_float(raw_opt.get("sensor_width_mm"), "sensor_width_mm"),
+                focus_distance_m=None if focus is None else focus * scale,
+                f_stop=opt_float(raw_opt.get("f_stop"), "f_stop"),
+                lens_model=str(raw_opt["lens_model"]) if raw_opt.get("lens_model") is not None else None,
+            )
+            for key in ("focal_length_mm", "sensor_width_mm", "focus_distance_m", "f_stop"):
+                value = getattr(optics, key)
+                if value is not None and value <= 0:
+                    raise Scene2RenderError(f"shot {shot_id} optics {key} must be positive")
+            return optics
+
+        def parse_keyframes(item: dict, shot_id: str) -> list[Keyframe]:
+            raw_keys = item.get("keyframes")
+            if raw_keys is None:
+                return []
+            if not isinstance(raw_keys, list):
+                raise Scene2RenderError(f"shot {shot_id} keyframes must be a list")
+            keys: list[Keyframe] = []
+            for k in raw_keys:
+                if not isinstance(k, dict) or "frame" not in k or "camera_pos" not in k or "look_at" not in k:
+                    raise Scene2RenderError(f"shot {shot_id} keyframes need frame, camera_pos, and look_at")
+                frame = k["frame"]
+                if isinstance(frame, bool) or not isinstance(frame, int) or frame < 0:
+                    raise Scene2RenderError(f"shot {shot_id} keyframe frame must be a non-negative integer")
+                offsets_raw = k.get("subject_offsets") or {}
+                if not isinstance(offsets_raw, dict):
+                    raise Scene2RenderError(f"shot {shot_id} keyframe subject_offsets must be a mapping")
+                offsets = {
+                    str(sid): conv(off, f"shot {shot_id} subject offset {sid}") for sid, off in offsets_raw.items()
+                }
+                focus = opt_float(k.get("focus_distance"), "keyframe focus_distance")
+                keys.append(
+                    Keyframe(
+                        frame=frame,
+                        camera_pos=conv(k["camera_pos"], "keyframe camera_pos"),
+                        look_at=conv(k["look_at"], "keyframe look_at"),
+                        fov_deg=opt_float(k.get("fov_deg"), "keyframe fov_deg"),
+                        focus_distance=None if focus is None else focus * scale,
+                        f_stop=opt_float(k.get("f_stop"), "keyframe f_stop"),
+                        subject_offsets=offsets,
+                    )
+                )
+            frames = [k.frame for k in keys]
+            if frames != sorted(frames) or len(set(frames)) != len(frames):
+                raise Scene2RenderError(f"shot {shot_id} keyframes must have strictly increasing frames")
+            return keys
+
         shots: list[Shot] = []
         for item in raw.get("shots") or []:
             cam = item.get("camera") or {}
             if "position" not in cam or "look_at" not in cam:
                 raise Scene2RenderError(f"shot {item.get('id')} camera needs position and look_at")
+            shot_id = str(item.get("id", f"shot_{len(shots) + 1}"))
             camera = Camera(
                 position=conv(cam["position"], "camera position"),
                 look_at=conv(cam["look_at"], "camera look_at"),
@@ -140,14 +208,16 @@ class DefaultFrameNormalizer(FrameNormalizer):
                 far=float(cam.get("far", 1000.0)) * scale,
                 projection=str(cam.get("projection", "pinhole")),
                 roll_deg=float(cam.get("roll_deg", 0.0)),
+                optics=parse_optics(cam, shot_id),
             )
             shots.append(
                 Shot(
-                    id=str(item.get("id", f"shot_{len(shots) + 1}")),
+                    id=shot_id,
                     camera=camera,
                     subjects=[str(s) for s in item.get("subjects", [])],
                     duration_s=float(item.get("duration_s", 1.0)),
                     cut=str(item.get("cut", "hard")),
+                    keyframes=parse_keyframes(item, shot_id),
                 )
             )
         if not shots:
@@ -169,8 +239,9 @@ class DefaultFrameNormalizer(FrameNormalizer):
         disocc = str(raw.get("disocclusion_policy", "per_shot_synth"))
         lic = raw.get("license") or {}
         overrides = {str(k): str(v) for k, v in (raw.get("severity_overrides") or {}).items()}
+        render = resolve_render(raw.get("render"))
 
-        return SceneIR(
+        scene = SceneIR(
             scene_id=scene_id,
             actors=actors,
             hulls=hulls,
@@ -184,4 +255,9 @@ class DefaultFrameNormalizer(FrameNormalizer):
             disocclusion=DisocclusionPolicy(disocc),
             license={str(k): str(v) for k, v in lic.items()} if isinstance(lic, dict) else {},
             severity_overrides=overrides,
+            render=render,
         )
+        if render.size_configured:
+            for shot in scene.shots:
+                shot.camera.aspect = render.width / render.height
+        return scene

@@ -20,6 +20,9 @@ from scene2render.gates.engine import GateReport
 from scene2render.interfaces import TargetExporter
 from scene2render.ir.models import SceneIR, Shot
 from scene2render.ir.visibility import camera_basis, project, visible_face_side
+from scene2render.solvers.disocclusion import DepthIdDisocclusionSolver
+from scene2render.solvers.motion import shot_at_sample
+from scene2render.solvers.optics import has_thin_lens, resolve_optics, shot_coc_map
 
 TARGET = "video_tensors"
 WIDTH = 320
@@ -153,6 +156,18 @@ def video_tensors_parity(scene: SceneIR) -> dict:
     ]
     if not {s.camera.projection for s in scene.shots} <= {"pinhole"}:
         entries.append(entry("lens_optics", "dropped", "downgraded", 0.0, "non-linear projection is ray-cast as pinhole"))
+    elif any(has_thin_lens(s) for s in scene.shots):
+        entries.append(entry("lens_optics", "exact", "computed", 1.0, "thin-lens circle-of-confusion map from metric depth"))
+    if any(s.has_motion for s in scene.shots):
+        entries.append(
+            entry(
+                "disocclusion",
+                "exact",
+                "computed",
+                1.0,
+                "screen-space disocclusion and occlusion masks between consecutive sampled frames",
+            )
+        )
     summary = {s: sum(1 for e in entries if e["status"] == s) for s in STATUSES}
     return {"schema_version": "0.1", "target": TARGET, "entries": entries, "summary": summary}
 
@@ -186,6 +201,10 @@ class VideoTensorsExporter(TargetExporter):
         report.parity_dropped = dropped
         quarantined = report.quarantined
 
+        self.width = int(scene.render.width)
+        self.height = int(scene.render.height)
+        fps = float(scene.render.fps)
+
         arrays: dict[str, np.ndarray] = {}
         shots_meta = []
         t_raster = time.perf_counter()
@@ -207,14 +226,47 @@ class VideoTensorsExporter(TargetExporter):
             strip.paste(id_img, (self.width * 2, 0))
             strip.save(renders / f"{shot.id}_contact_sheet.png", format="PNG")
             tiles.append(id_img)
+            keys = ["depth", "normal", "id_mask", "camera_matrix", "gaze_rays"]
+            motion_meta = None
+            if shot.has_motion:
+                solved = DepthIdDisocclusionSolver().solve_shot(scene, shot, self.width, self.height)
+                arrays[f"{shot.id}/disocclusion_mask"] = solved["disocclusion_mask"]
+                arrays[f"{shot.id}/occlusion_mask"] = solved["occlusion_mask"]
+                last = solved["last_sample"]
+                posed_scene, posed_shot = shot_at_sample(scene, shot, last)
+                coc = shot_coc_map(
+                    posed_scene, posed_shot, self.width, self.height, last.focus_distance, last.f_stop
+                )
+                arrays[f"{shot.id}/coc_map"] = coc
+                keys += ["disocclusion_mask", "occlusion_mask", "coc_map"]
+                Image.fromarray(solved["disocclusion_mask"], "L").save(
+                    renders / f"{shot.id}_disocclusion.png", format="PNG"
+                )
+                Image.fromarray(solved["occlusion_mask"], "L").save(
+                    renders / f"{shot.id}_occlusion.png", format="PNG"
+                )
+                coc_max = float(coc.max()) if coc.size else 0.0
+                coc_img = np.round(coc / coc_max * 255.0).astype(np.uint8) if coc_max > 0 else np.zeros_like(coc, dtype=np.uint8)
+                Image.fromarray(coc_img, "L").save(renders / f"{shot.id}_coc.png", format="PNG")
+                params = resolve_optics(shot, last.focus_distance, last.f_stop)
+                motion_meta = {
+                    "frames": solved["frames"],
+                    "disocclusion": solved["stats"],
+                    "coc_frame": last.frame,
+                    "coc_max_px": round(coc_max, 6),
+                    "optics": {k: (round(v, 6) if isinstance(v, float) else v) for k, v in params.items()},
+                }
             ref = shot_references(scene, shot)
-            shots_meta.append({
+            meta = {
                 "order": order,
                 "shot_id": shot.id,
-                "keys": {k: f"{shot.id}/{k}" for k in ("depth", "normal", "id_mask", "camera_matrix", "gaze_rays")},
+                "keys": {k: f"{shot.id}/{k}" for k in keys},
                 "foreground_pixels": int(hit.sum()),
                 **ref,
-            })
+            }
+            if motion_meta is not None:
+                meta["motion"] = motion_meta
+            shots_meta.append(meta)
         sheet = Image.new("RGB", (self.width * max(len(tiles), 1), self.height), (8, 8, 10))
         for i, tile in enumerate(tiles):
             sheet.paste(tile, (i * self.width, 0))
@@ -228,7 +280,8 @@ class VideoTensorsExporter(TargetExporter):
             "target": TARGET,
             "scene_id": scene.scene_id,
             "resolution": {"width": self.width, "height": self.height},
-            "frame_rate": FRAME_RATE,
+            "frame_rate": int(fps) if fps.is_integer() else fps,
+            "fps": int(fps) if fps.is_integer() else fps,
             "samples_per_shot": 1,
             "shot_order": [s.id for s in scene.shots],
             "coordinate_convention": {

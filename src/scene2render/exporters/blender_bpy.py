@@ -17,6 +17,7 @@ from scene2render.gates.engine import GateReport
 from scene2render.interfaces import TargetExporter
 from scene2render.ir.models import Hull, SceneIR, Shot
 from scene2render.ir.visibility import camera_basis
+from scene2render.solvers.optics import has_thin_lens, resolve_optics
 
 TARGET = "blender_bpy"
 DEVICES = ("auto", "cpu", "cuda", "optix")
@@ -74,7 +75,7 @@ def subject_entry(hull: Hull, kind: str, index: int) -> dict[str, Any]:
     return out
 
 
-def camera_entry(shot: Shot) -> dict[str, Any]:
+def camera_entry(shot: Shot, width: int | None = None, height: int | None = None) -> dict[str, Any]:
     cam = shot.camera
     b = camera_basis(cam)
     right = to_blender(b.right)
@@ -83,10 +84,11 @@ def camera_entry(shot: Shot) -> dict[str, Any]:
     # blender camera looks down local -Z, local +Y up, local +X right.
     rot = [[r6(right[i]), r6(up[i]), r6(back[i])] for i in range(3)]
     aspect = float(cam.aspect)
-    height = HEIGHT
-    width = int(round(HEIGHT * aspect))
+    if width is None or height is None:
+        height = HEIGHT
+        width = int(round(HEIGHT * aspect))
     focal = (SENSOR_WIDTH_MM / 2.0) / (b.tan_x if b.tan_x > 0 else 1e-9)
-    return {
+    out = {
         "shot_id": shot.id,
         "location": to_blender(cam.position),
         "look_at": to_blender(cam.look_at),
@@ -106,6 +108,26 @@ def camera_entry(shot: Shot) -> dict[str, Any]:
         "projection": cam.projection,
         "resolution": {"width": width, "height": height},
     }
+    if has_thin_lens(shot):
+        params = resolve_optics(shot)
+        if cam.optics is not None and cam.optics.focal_length_mm:
+            out["focal_length_mm"] = r6(float(params["focal_length_mm"]))
+        if cam.optics is not None and cam.optics.sensor_width_mm:
+            out["sensor_width_mm"] = r6(float(params["sensor_width_mm"]))
+            out["sensor_height_mm"] = r6(float(params["sensor_width_mm"]) / aspect)
+        out["dof"] = {
+            "use_dof": True,
+            "focus_distance": r6(float(params["focus_distance_m"])),
+            "aperture_fstop": r6(float(params["f_stop"])),
+        }
+        out["optics"] = {
+            "focal_length_mm": r6(float(params["focal_length_mm"])),
+            "sensor_width_mm": r6(float(params["sensor_width_mm"])),
+            "focus_distance_m": r6(float(params["focus_distance_m"])),
+            "f_stop": r6(float(params["f_stop"])),
+            "lens_model": params["lens_model"],
+        }
+    return out
 
 
 def lighting_rig() -> list[dict[str, Any]]:
@@ -130,6 +152,9 @@ def lighting_rig() -> list[dict[str, Any]]:
 
 
 def build_payload(scene: SceneIR, device: str) -> dict[str, Any]:
+    out_w = int(scene.render.width)
+    out_h = int(scene.render.height)
+    fps = float(scene.render.fps)
     subjects = []
     index = 0
     for actor in scene.actors:
@@ -156,7 +181,7 @@ def build_payload(scene: SceneIR, device: str) -> dict[str, Any]:
         })
     shots = []
     for order, shot in enumerate(scene.shots):
-        cam = camera_entry(shot)
+        cam = camera_entry(shot, out_w, out_h)
         shots.append({
             "order": order,
             "shot_id": shot.id,
@@ -191,6 +216,8 @@ def build_payload(scene: SceneIR, device: str) -> dict[str, Any]:
             "adaptive_sampling": False,
             "denoising": False,
             "view_transform": "Standard",
+            "fps": int(fps) if fps.is_integer() else fps,
+            "resolution": {"width": out_w, "height": out_h},
         },
         "background": {"lit_rgb": [40, 40, 46], "id_rgb": list(BG)},
         "subjects": subjects,
@@ -221,6 +248,16 @@ def blender_parity(scene: SceneIR, device: str) -> dict:
     ]
     if not {s.camera.projection for s in scene.shots} <= {"pinhole"}:
         entries.append(entry("lens_optics", "dropped", "downgraded", 0.0, "non-linear projection is rendered as perspective"))
+    elif any(has_thin_lens(s) for s in scene.shots):
+        entries.append(
+            entry(
+                "lens_optics",
+                "exact",
+                "computed",
+                1.0,
+                "thin-lens depth of field: focus distance and f-stop written to the blender camera",
+            )
+        )
     summary = {s: sum(1 for e in entries if e["status"] == s) for s in STATUSES}
     return {"schema_version": "0.1", "target": TARGET, "entries": entries, "summary": summary}
 

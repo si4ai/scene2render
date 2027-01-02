@@ -53,8 +53,8 @@ def node_name(prefix: str, ident: str) -> str:
     return f"{prefix}_{safe}"
 
 
-def frame_count(shot: Shot) -> int:
-    return max(1, int(round(float(shot.duration_s) * FRAME_RATE)))
+def frame_count(shot: Shot, fps: float = FRAME_RATE) -> int:
+    return max(1, int(round(float(shot.duration_s) * float(fps))))
 
 
 def camera_rotation_deg(shot: Shot) -> list[float]:
@@ -76,11 +76,13 @@ def camera_rotation_deg(shot: Shot) -> list[float]:
     return [r6(math.degrees(x)), r6(math.degrees(y)), r6(math.degrees(z))]
 
 
-def camera_entry(shot: Shot) -> dict[str, Any]:
+def camera_entry(shot: Shot, width: int | None = None, height: int | None = None) -> dict[str, Any]:
     cam = shot.camera
     b = camera_basis(cam)
     aspect = float(cam.aspect)
-    width = int(round(HEIGHT * aspect))
+    if width is None or height is None:
+        height = HEIGHT
+        width = int(round(HEIGHT * aspect))
     tan_x = b.tan_x if b.tan_x > 0 else 1e-9
     focal = (36.0 / 2.0) / tan_x
     return {
@@ -102,7 +104,7 @@ def camera_entry(shot: Shot) -> dict[str, Any]:
         "far": r6(cam.far),
         "roll_deg": r6(cam.roll_deg),
         "projection": cam.projection,
-        "resolution": {"width": width, "height": HEIGHT},
+        "resolution": {"width": width, "height": height},
     }
 
 
@@ -182,10 +184,10 @@ def _translate(tool: _Tool, p: list[float]) -> None:
 
 def build_graph(scene: SceneIR, shot: Shot) -> tuple[list[_Tool], dict[str, Any]]:
     """tools for one shot, plus the manifest record of nodes and connections."""
-    cam = camera_entry(shot)
+    cam = camera_entry(shot, int(scene.render.width), int(scene.render.height))
     subjects = scene_subjects(scene)
     width = cam["resolution"]["width"]
-    last = frame_count(shot) - 1
+    last = frame_count(shot, scene.render.fps) - 1
     tools: list[_Tool] = []
     links: list[dict[str, str]] = []
 
@@ -228,7 +230,7 @@ def build_graph(scene: SceneIR, shot: Shot) -> tuple[list[_Tool], dict[str, Any]
     renderer = _Tool("Renderer3D1", "Renderer3D")
     renderer.number("GlobalOut", last)
     renderer.number("Width", width)
-    renderer.number("Height", HEIGHT)
+    renderer.number("Height", int(scene.render.height))
     renderer.link("SceneInput", "Merge3D1")
     renderer.value("RendererType", f"FuID {{ {lua_string('RendererOpenGL')} }}")
     links.append({"from": "Merge3D1", "from_output": "Output", "to": "Renderer3D1", "to_input": "SceneInput"})
@@ -270,10 +272,11 @@ def build_graph(scene: SceneIR, shot: Shot) -> tuple[list[_Tool], dict[str, Any]
 
 def render_comp(scene: SceneIR, shot: Shot) -> tuple[str, dict[str, Any]]:
     tools, record = build_graph(scene, shot)
-    last = frame_count(shot) - 1
+    last = frame_count(shot, scene.render.fps) - 1
     lines = [
         "Composition {",
         "\tCurrentTime = 0,",
+        f"\t-- frame_rate = {int(scene.render.fps) if float(scene.render.fps).is_integer() else scene.render.fps},",
         f"\tRenderRange = {{ 0, {last} }},",
         f"\tGlobalRange = {{ 0, {last} }},",
         "\tTools = ordered() {",
@@ -368,7 +371,7 @@ class ResolveFusionExporter(TargetExporter):
         t_raster = time.perf_counter()
         shots_meta = []
         for order, shot in enumerate(scene.shots):
-            c = render_controls(scene, shot, WIDTH, HEIGHT)
+            c = render_controls(scene, shot, int(scene.render.width), int(scene.render.height))
             hit = c["id_mask"] > 0
             depth_img = _depth_png(c["depth"])
             normal_img = _normal_png(c["normal"], hit)
@@ -376,10 +379,10 @@ class ResolveFusionExporter(TargetExporter):
             depth_img.save(renders / f"{shot.id}_depth.png", format="PNG")
             normal_img.save(renders / f"{shot.id}_normal.png", format="PNG")
             id_img.save(renders / f"{shot.id}_id.png", format="PNG")
-            strip = Image.new("RGB", (WIDTH * 3, HEIGHT), (8, 8, 10))
+            strip = Image.new("RGB", (int(scene.render.width) * 3, int(scene.render.height)), (8, 8, 10))
             strip.paste(depth_img.convert("RGB"), (0, 0))
-            strip.paste(normal_img, (WIDTH, 0))
-            strip.paste(id_img, (WIDTH * 2, 0))
+            strip.paste(normal_img, (int(scene.render.width), 0))
+            strip.paste(id_img, (int(scene.render.width) * 2, 0))
             strip.save(renders / f"{shot.id}_contact_sheet.png", format="PNG")
 
             text, record = render_comp(scene, shot)
@@ -398,15 +401,15 @@ class ResolveFusionExporter(TargetExporter):
             "schema_version": "0.1",
             "target": TARGET,
             "scene_id": scene.scene_id,
-            "resolution": {"width": int(round(HEIGHT * float(scene.shots[0].camera.aspect))) if scene.shots else WIDTH, "height": HEIGHT},
-            "frame_rate": FRAME_RATE,
+            "resolution": {"width": int(scene.render.width), "height": int(scene.render.height)},
+            "frame_rate": int(scene.render.fps) if float(scene.render.fps).is_integer() else float(scene.render.fps),
             "shot_order": [s.id for s in scene.shots],
             "coordinate_convention": {
                 "world": "right-handed, Y-up, meters; scene IR coordinates are written unchanged",
                 "fusion_3d": "right-handed, Y-up; the default camera looks down -Z, +X right, +Y up",
                 "rotation": "degrees, order YXZ (R = Ry * Rx * Rz)",
                 "focal_length": "millimeters; aperture width and height in inches",
-                "frames": "render range [0, frame_count - 1] at 24 fps from the shot duration",
+                "frames": "render range [0, frame_count - 1] at the configured fps from the shot duration",
                 "loader_paths": "relative to the fusion/ directory",
             },
             "subjects": scene_subjects(scene),
@@ -444,7 +447,7 @@ class ResolveFusionExporter(TargetExporter):
                 "compute_device": device,
                 "compute_fallback": self.compute_fallback,
                 "shot_count": len(scene.shots),
-                "frame_count": sum(frame_count(s) for s in scene.shots),
+                "frame_count": sum(frame_count(s, scene.render.fps) for s in scene.shots),
                 "gate_errors": len(report.errors),
                 "gate_warnings": len(report.warnings),
                 "parity_dropped": dropped,

@@ -84,8 +84,14 @@ class DefaultPassEmitter(SpatialEmitter):
         self.width = width
         self.height = height
 
+    def _output_size(self, scene: SceneIR) -> tuple[int, int]:
+        render = getattr(scene, "render", None)
+        if render is None:
+            return self.width, self.height
+        return int(render.width), int(render.height)
+
     def render_shot(self, scene: SceneIR, shot: Shot) -> dict[str, Image.Image]:
-        w, h = self.width, self.height
+        w, h = self._output_size(scene)
         basis, origin, dirs = _rays(shot, w, h)
         hulls = scene.all_hulls()
         best_t = np.full((h, w), np.inf)
@@ -123,8 +129,8 @@ class DefaultPassEmitter(SpatialEmitter):
 
         overlay = Image.fromarray(ids, "RGB")
         draw = ImageDraw.Draw(overlay)
-        self._draw_axis(draw, scene, shot, basis)
-        self._draw_gaze(draw, scene, shot, basis)
+        self._draw_axis(draw, scene, shot, basis, w, h)
+        self._draw_gaze(draw, scene, shot, basis, w, h)
         draw.rectangle([0, 0, w - 1, 12], fill=(0, 0, 0))
         draw.text((3, 1), f"{shot.id}  t=0.00s", fill=(240, 240, 240))
         return {
@@ -134,7 +140,7 @@ class DefaultPassEmitter(SpatialEmitter):
             "overlay": overlay,
         }
 
-    def _draw_axis(self, draw, scene: SceneIR, shot: Shot, basis) -> None:
+    def _draw_axis(self, draw, scene: SceneIR, shot: Shot, basis, w: int | None = None, h: int | None = None) -> None:
         pair = scene.axis_subjects
         if pair is None and len(scene.actors) >= 2:
             pair = (scene.actors[0].id, scene.actors[1].id)
@@ -148,12 +154,12 @@ class DefaultPassEmitter(SpatialEmitter):
         pb = project(basis, b.hull.transform.position)
         if pa and pb:
             draw.line(
-                [(pa[0] * self.width, pa[1] * self.height), (pb[0] * self.width, pb[1] * self.height)],
+                [(pa[0] * (w or self.width), pa[1] * (h or self.height)), (pb[0] * (w or self.width), pb[1] * (h or self.height))],
                 fill=(255, 210, 40),
                 width=1,
             )
 
-    def _draw_gaze(self, draw, scene: SceneIR, shot: Shot, basis) -> None:
+    def _draw_gaze(self, draw, scene: SceneIR, shot: Shot, basis, w: int | None = None, h: int | None = None) -> None:
         for actor in scene.actors:
             if actor.gaze is None:
                 continue
@@ -163,7 +169,7 @@ class DefaultPassEmitter(SpatialEmitter):
             p1 = project(basis, tip)
             if p0 and p1:
                 draw.line(
-                    [(p0[0] * self.width, p0[1] * self.height), (p1[0] * self.width, p1[1] * self.height)],
+                    [(p0[0] * (w or self.width), p0[1] * (h or self.height)), (p1[0] * (w or self.width), p1[1] * (h or self.height))],
                     fill=(80, 220, 255),
                     width=2,
                 )
@@ -189,15 +195,16 @@ class DefaultPassEmitter(SpatialEmitter):
     def contact_sheet(self, scene: SceneIR, tiles: list[Image.Image]) -> Image.Image:
         n = max(len(tiles), 1)
         cols = min(n, 3)
+        tile_w, tile_h = self._output_size(scene)
         rows = (n + cols - 1) // cols
         label_h = 14
-        sheet = Image.new("RGB", (cols * self.width, rows * (self.height + label_h)), (8, 8, 10))
+        sheet = Image.new("RGB", (cols * tile_w, rows * (tile_h + label_h)), (8, 8, 10))
         draw = ImageDraw.Draw(sheet)
         for i, tile in enumerate(tiles):
             r, c = divmod(i, cols)
-            x = c * self.width
-            y = r * (self.height + label_h)
+            x = c * tile_w
+            y = r * (tile_h + label_h)
             sheet.paste(tile, (x, y))
             shot = scene.shots[i]
-            draw.text((x + 3, y + self.height + 1), f"{i + 1} {shot.id}", fill=(230, 230, 230))
+            draw.text((x + 3, y + tile_h + 1), f"{i + 1} {shot.id}", fill=(230, 230, 230))
         return sheet

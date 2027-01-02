@@ -1,0 +1,12 @@
+services:
+  scene2render-gpu:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.gpu
+    image: scene2render:gpu
+    gpus: all
+    working_dir: /work
+    volumes:
+      - ..:/work
+    entrypoint: ["scene2render"]
+    command: ["--help"]
