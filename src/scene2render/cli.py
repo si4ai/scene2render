@@ -65,6 +65,8 @@ def cmd_export(args: argparse.Namespace) -> int:
         license_id=args.license,
         attribution=args.attribution,
         usage_terms=args.usage_terms,
+        image_format=args.image_format,
+        video_format=args.video,
     )
     manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
     data = {
@@ -142,6 +144,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fps", type=float, default=None, help="output frame rate (default 24, or the scene render.fps)")
     p.add_argument("--aspect", default=None, help="output aspect, for example 16:9, 5:2, 9:16, 4:3, 1:1, 2.39:1, 21:9")
     p.add_argument("--size", default=None, help="exact output size WxH, for example 1920x1080")
+    p.add_argument("--image-format", default="png", choices=("png", "jpeg"), help="preview image format (default png)")
+    p.add_argument("--video", default="none", choices=("none", "mov", "mp4"), help="stitch 4D animatic video via ffmpeg (default none)")
     add_json(p)
     p.set_defaults(func=cmd_export)
 

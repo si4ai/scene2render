@@ -301,6 +301,10 @@ class VideoTensorsExporter(TargetExporter):
             },
             "instances": [{"index": i + 1, "id": h.id, "color": list(instance_color(h.id))} for i, h in enumerate(hulls)],
             "background": {"id_mask": 0, "preview_rgb": list(BG)},
+            "scene_config": scene.config.to_dict(),
+            "actors": [a.to_dict() for a in scene.actors],
+            "interactions": [i.to_dict() for i in scene.all_interactions()],
+            "dialogue": [d.to_dict() for d in scene.all_dialogue()],
             "intended_for": ["depth, normal, and segmentation control branches of video models"],
             "shots": shots_meta,
         }

@@ -6,12 +6,16 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from scene2render.render_settings import RenderSettings
+from scene2render.scene_config import SceneConfig
 
 Vec3 = tuple[float, float, float]
 
 DISOCCLUSION_POLICIES = ("lock_to_cache", "per_shot_synth", "hybrid_budgeted")
 LIGHTING_PROVENANCE = ("baked", "dynamic", "inferred")
 PROVENANCE_SOURCES = ("measured", "computed", "estimated", "downgraded")
+INTERACTION_KINDS = ("hold", "hand_off", "place", "look_at", "orbit")
+OUTFIT_KINDS = ("casual", "dress", "coat", "tunic")
+HAIR_KINDS = ("none", "short", "long", "bun", "ponytail")
 
 
 def vec3(value: Any, what: str = "vector") -> Vec3:
@@ -39,6 +43,8 @@ class Hull:
     radius: float = 0.3
     height: float = 1.0
     static: bool = True
+    kind: str = "prop"
+    color_rgb: tuple[int, int, int] | None = None
 
     def bounds(self) -> tuple[Vec3, Vec3]:
         """Axis-aligned bounds in world space. Position is the base center."""
@@ -58,7 +64,7 @@ class Hull:
         return ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2)
 
     def to_dict(self) -> dict:
-        return {
+        out: dict[str, Any] = {
             "id": self.id,
             "shape": self.shape,
             "transform": self.transform.to_dict(),
@@ -67,6 +73,35 @@ class Hull:
             "height": self.height,
             "static": self.static,
         }
+        if self.kind != "prop":
+            out["kind"] = self.kind
+        if self.color_rgb is not None:
+            out["color_rgb"] = list(self.color_rgb)
+        return out
+
+
+@dataclass
+class CharacterAppearance:
+    """Optional character visual identifiers for 3D mannequins and downstream manifests."""
+
+    outfit: str = "casual"
+    hair: str = "none"
+    accessories: list[str] = field(default_factory=list)
+    color_rgb: tuple[int, int, int] | None = None
+
+    @property
+    def is_default(self) -> bool:
+        return self.outfit == "casual" and self.hair == "none" and not self.accessories and self.color_rgb is None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "outfit": self.outfit,
+            "hair": self.hair,
+            "accessories": list(self.accessories),
+        }
+        if self.color_rgb is not None:
+            out["color_rgb"] = list(self.color_rgb)
+        return out
 
 
 @dataclass
@@ -79,6 +114,7 @@ class Actor:
     gaze_pitch_limit_deg: float = 40.0
     gaze: Vec3 | None = None
     appearance_bank: str | None = None
+    appearance: CharacterAppearance = field(default_factory=CharacterAppearance)
 
     def eye(self) -> Vec3:
         lo, hi = self.hull.bounds()
@@ -86,7 +122,7 @@ class Actor:
         return (c[0], lo[1] + 0.92 * (hi[1] - lo[1]), c[2])
 
     def to_dict(self) -> dict:
-        out = {
+        out: dict[str, Any] = {
             "id": self.id,
             "hull": self.hull.to_dict(),
             "facing": list(self.facing),
@@ -98,6 +134,72 @@ class Actor:
             out["gaze"] = list(self.gaze)
         if self.appearance_bank:
             out["appearance_bank"] = self.appearance_bank
+        if not self.appearance.is_default:
+            out["appearance"] = self.appearance.to_dict()
+        return out
+
+
+@dataclass
+class Interaction:
+    """Time-bounded interaction between an actor and a prop/companion."""
+
+    kind: str
+    actor_id: str
+    prop_id: str
+    start_frame: int = 0
+    end_frame: int = 0
+    target_actor_id: str | None = None
+    position: Vec3 | None = None
+    radius: float | None = None
+    height_offset: float | None = None
+    turns: float | None = None
+    shot_id: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "kind": self.kind,
+            "actor_id": self.actor_id,
+            "prop_id": self.prop_id,
+            "start_frame": int(self.start_frame),
+            "end_frame": int(self.end_frame),
+        }
+        if self.target_actor_id is not None:
+            out["target_actor_id"] = self.target_actor_id
+        if self.position is not None:
+            out["position"] = list(self.position)
+        if self.radius is not None:
+            out["radius"] = float(self.radius)
+        if self.height_offset is not None:
+            out["height_offset"] = float(self.height_offset)
+        if self.turns is not None:
+            out["turns"] = float(self.turns)
+        if self.shot_id is not None:
+            out["shot_id"] = self.shot_id
+        return out
+
+
+@dataclass
+class DialogueLine:
+    """Timed dialogue line with speaker and optional listener."""
+
+    speaker: str
+    text: str
+    start_frame: int
+    end_frame: int
+    listener: str | None = None
+    shot_id: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "speaker": self.speaker,
+            "text": self.text,
+            "start_frame": int(self.start_frame),
+            "end_frame": int(self.end_frame),
+        }
+        if self.listener is not None:
+            out["listener"] = self.listener
+        if self.shot_id is not None:
+            out["shot_id"] = self.shot_id
         return out
 
 
@@ -185,6 +287,8 @@ class Shot:
     duration_s: float = 1.0
     cut: str = "hard"
     keyframes: list[Keyframe] = field(default_factory=list)
+    interactions: list[Interaction] = field(default_factory=list)
+    dialogue: list[DialogueLine] = field(default_factory=list)
 
     @property
     def has_motion(self) -> bool:
@@ -200,6 +304,10 @@ class Shot:
         }
         if self.keyframes:
             out["keyframes"] = [k.to_dict() for k in self.keyframes]
+        if self.interactions:
+            out["interactions"] = [i.to_dict() for i in self.interactions]
+        if self.dialogue:
+            out["dialogue"] = [d.to_dict() for d in self.dialogue]
         return out
 
 
@@ -262,6 +370,9 @@ class SceneIR:
     diagnostics: list[dict[str, Any]] = field(default_factory=list)
     schema_version: str = "0.1"
     render: RenderSettings = field(default_factory=RenderSettings)
+    config: SceneConfig = field(default_factory=SceneConfig)
+    interactions: list[Interaction] = field(default_factory=list)
+    dialogue: list[DialogueLine] = field(default_factory=list)
 
     def actor(self, actor_id: str) -> Actor | None:
         for a in self.actors:
@@ -271,6 +382,22 @@ class SceneIR:
 
     def all_hulls(self) -> list[Hull]:
         return [a.hull for a in self.actors] + list(self.hulls)
+
+    def all_interactions(self, shot: Shot | None = None) -> list[Interaction]:
+        if shot is None:
+            out = list(self.interactions)
+            for s in self.shots:
+                out.extend(s.interactions)
+            return out
+        return [i for i in self.interactions if i.shot_id in (None, shot.id)] + list(shot.interactions)
+
+    def all_dialogue(self, shot: Shot | None = None) -> list[DialogueLine]:
+        if shot is None:
+            out = list(self.dialogue)
+            for s in self.shots:
+                out.extend(s.dialogue)
+            return out
+        return [d for d in self.dialogue if d.shot_id in (None, shot.id)] + list(shot.dialogue)
 
     def to_dict(self) -> dict:
         out: dict[str, Any] = {
@@ -302,4 +429,10 @@ class SceneIR:
             out["diagnostics"] = list(self.diagnostics)
         if not self.render.is_default:
             out["render"] = self.render.to_dict()
+        if self.config.configured:
+            out["config"] = self.config.to_dict()
+        if self.interactions:
+            out["interactions"] = [i.to_dict() for i in self.interactions]
+        if self.dialogue:
+            out["dialogue"] = [d.to_dict() for d in self.dialogue]
         return out

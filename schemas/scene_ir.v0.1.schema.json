@@ -149,6 +149,27 @@
           ]
         }
       }
+    },
+    "config": {
+      "$ref": "#/$defs/scene_config"
+    },
+    "props": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hull"
+      }
+    },
+    "interactions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/interaction"
+      }
+    },
+    "dialogue": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dialogue_line"
+      }
     }
   },
   "$defs": {
@@ -245,6 +266,9 @@
         },
         "appearance_bank": {
           "type": "string"
+        },
+        "appearance": {
+          "$ref": "#/$defs/character_appearance"
         }
       }
     },
@@ -331,6 +355,18 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/keyframe"
+          }
+        },
+        "interactions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/interaction"
+          }
+        },
+        "dialogue": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dialogue_line"
           }
         }
       }
@@ -475,6 +511,251 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/vec3"
+          }
+        }
+      }
+    },
+    "character_appearance": {
+      "type": "object",
+      "properties": {
+        "outfit": {
+          "enum": [
+            "casual",
+            "dress",
+            "coat",
+            "tunic"
+          ]
+        },
+        "hair": {
+          "enum": [
+            "none",
+            "short",
+            "long",
+            "bun",
+            "ponytail"
+          ]
+        },
+        "accessories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "color_rgb": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      }
+    },
+    "interaction": {
+      "type": "object",
+      "required": [
+        "kind",
+        "actor_id",
+        "prop_id"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "hold",
+            "hand_off",
+            "place",
+            "look_at",
+            "orbit"
+          ]
+        },
+        "actor_id": {
+          "type": "string"
+        },
+        "prop_id": {
+          "type": "string"
+        },
+        "target_actor_id": {
+          "type": "string"
+        },
+        "start_frame": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_frame": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "position": {
+          "$ref": "#/$defs/vec3"
+        },
+        "radius": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height_offset": {
+          "type": "number"
+        },
+        "turns": {
+          "type": "number"
+        },
+        "shot_id": {
+          "type": "string"
+        }
+      }
+    },
+    "dialogue_line": {
+      "type": "object",
+      "required": [
+        "speaker",
+        "text"
+      ],
+      "properties": {
+        "speaker": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "listener": {
+          "type": "string"
+        },
+        "start_frame": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_frame": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "start_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "shot_id": {
+          "type": "string"
+        }
+      }
+    },
+    "scene_config": {
+      "type": "object",
+      "properties": {
+        "style": {
+          "enum": [
+            "cel_outline",
+            "storyboard_line",
+            "shaded_3d"
+          ]
+        },
+        "color_space": {
+          "enum": [
+            "srgb",
+            "rec709",
+            "linear",
+            "acescg"
+          ]
+        },
+        "coordinates": {
+          "type": "object",
+          "properties": {
+            "units": {
+              "enum": [
+                "m",
+                "cm",
+                "mm",
+                "ft",
+                "meters",
+                "centimeters",
+                "millimeters",
+                "feet"
+              ]
+            },
+            "up_axis": {
+              "enum": [
+                "Y",
+                "Z"
+              ]
+            },
+            "handedness": {
+              "enum": [
+                "right",
+                "left"
+              ]
+            }
+          }
+        },
+        "quality": {
+          "type": "object",
+          "properties": {
+            "seed": {
+              "type": "integer"
+            },
+            "samples": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "preset": {
+              "enum": [
+                "draft",
+                "preview",
+                "final"
+              ]
+            }
+          }
+        },
+        "lighting": {
+          "type": "object",
+          "properties": {
+            "key_azimuth_deg": {
+              "type": "number"
+            },
+            "key_elevation_deg": {
+              "type": "number"
+            },
+            "fill_ratio": {
+              "type": "number"
+            },
+            "rim_ratio": {
+              "type": "number"
+            },
+            "ambient": {
+              "type": "number"
+            },
+            "background_rgb": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          }
+        },
+        "tolerances": {
+          "type": "object",
+          "properties": {
+            "action_safe_margin": {
+              "type": "number"
+            },
+            "title_safe_margin": {
+              "type": "number"
+            },
+            "axis_180_leeway_deg": {
+              "type": "number"
+            },
+            "audit_min_iou": {
+              "type": "number"
+            },
+            "audit_max_drift": {
+              "type": "number"
+            }
           }
         }
       }
