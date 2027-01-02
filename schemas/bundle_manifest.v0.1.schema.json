@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/si4ai/scene2render/schemas/bundle_manifest.v0.1.schema.json",
+  "title": "scene2render bundle manifest v0.1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "bundle_id",
+    "scene_id",
+    "target",
+    "files",
+    "stat_block",
+    "license",
+    "compute_device",
+    "signatures"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "bundle_id": {
+      "type": "string"
+    },
+    "scene_id": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "generator": {
+      "type": "string"
+    },
+    "compute_device": {
+      "type": "string"
+    },
+    "quarantined": {
+      "type": "boolean"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "sha256",
+          "size_bytes"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "stat_block": {
+      "type": "object",
+      "required": [
+        "compute_device"
+      ],
+      "properties": {
+        "compute_device": {
+          "type": "string"
+        },
+        "compute_fallback": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shot_count": {
+          "type": "integer"
+        },
+        "frame_count": {
+          "type": "integer"
+        },
+        "gate_errors": {
+          "type": "integer"
+        },
+        "gate_warnings": {
+          "type": "integer"
+        },
+        "parity_dropped": {
+          "type": "integer"
+        },
+        "prep_ms": {
+          "type": "number"
+        },
+        "raster_ms": {
+          "type": "number"
+        },
+        "export_ms": {
+          "type": "number"
+        }
+      }
+    },
+    "license": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "SPDX identifier or LicenseRef- custom reference"
+        },
+        "attribution": {
+          "type": "string"
+        },
+        "usage_terms": {
+          "type": "string"
+        }
+      }
+    },
+    "signatures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "alg",
+          "key_id",
+          "value"
+        ],
+        "properties": {
+          "alg": {
+            "enum": [
+              "hmac-sha256",
+              "none"
+            ]
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
