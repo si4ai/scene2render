@@ -84,15 +84,23 @@ class TolerancesConfig:
     axis_180_leeway_deg: float = 5.0
     audit_min_iou: float = 0.6
     audit_max_drift: float = 0.08
+    # Optional contacts-gate tolerances; None means the gate default.
+    contact_tolerance_m: float | None = None
+    contact_overlap_fraction: float | None = None
 
     def to_dict(self) -> dict[str, float]:
-        return {
+        out: dict[str, float] = {
             "action_safe_margin": float(self.action_safe_margin),
             "title_safe_margin": float(self.title_safe_margin),
             "axis_180_leeway_deg": float(self.axis_180_leeway_deg),
             "audit_min_iou": float(self.audit_min_iou),
             "audit_max_drift": float(self.audit_max_drift),
         }
+        if self.contact_tolerance_m is not None:
+            out["contact_tolerance_m"] = float(self.contact_tolerance_m)
+        if self.contact_overlap_fraction is not None:
+            out["contact_overlap_fraction"] = float(self.contact_overlap_fraction)
+        return out
 
 
 @dataclass
@@ -185,7 +193,15 @@ def _parse_tolerances(raw: Any) -> TolerancesConfig:
         return TolerancesConfig()
     if not isinstance(raw, dict):
         raise Scene2RenderError("config.tolerances must be a mapping")
+    contact_tol = raw.get("contact_tolerance_m")
+    overlap = raw.get("contact_overlap_fraction")
+    if contact_tol is not None and float(contact_tol) < 0:
+        raise Scene2RenderError("config.tolerances.contact_tolerance_m must not be negative")
+    if overlap is not None and not (0 < float(overlap) <= 1):
+        raise Scene2RenderError("config.tolerances.contact_overlap_fraction must be in (0, 1]")
     return TolerancesConfig(
+        contact_tolerance_m=None if contact_tol is None else float(contact_tol),
+        contact_overlap_fraction=None if overlap is None else float(overlap),
         action_safe_margin=float(raw.get("action_safe_margin", 0.05)),
         title_safe_margin=float(raw.get("title_safe_margin", 0.10)),
         axis_180_leeway_deg=float(raw.get("axis_180_leeway_deg", 5.0)),

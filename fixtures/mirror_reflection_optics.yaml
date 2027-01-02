@@ -1,0 +1,43 @@
+schema_version: "0.1"
+scene_id: mirror_reflection_optics
+frame:
+  up: y_up
+  handedness: right
+  units: meters
+license:
+  id: CC-BY-4.0
+  attribution: Example Studio
+  usage_terms: Synthetic fixture.
+actors:
+  - id: actor_subject
+    position: [0.6, 0.0, 0.4]
+    height: 1.7
+    radius: 0.24
+    facing: [0.0, 0.0, -1.0]
+hulls:
+  - id: wall_mirror
+    shape: mirror
+    kind: mirror
+    position: [0.0, 0.0, -2.0]
+    size: [3.0, 2.4, 0.04]
+    static: true
+  - id: side_table
+    shape: box
+    position: [-1.6, 0.0, -1.2]
+    size: [0.6, 0.7, 0.6]
+    static: true
+shots:
+  - id: mirror_two_view
+    camera:
+      position: [-0.9, 1.45, 3.4]
+      look_at: [0.2, 1.1, -0.6]
+      fov_y_deg: 50
+      optics:
+        focal_length_mm: 35
+        sensor_width_mm: 36
+        focus_distance_m: 4.0
+        f_stop: 5.6
+        lens_model: thin_lens
+    subjects: [actor_subject]
+    duration_s: 1.0
+    cut: hard

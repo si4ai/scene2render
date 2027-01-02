@@ -228,7 +228,7 @@ def _parse_keyframes(item: dict, shot_id: str, conv: Callable[[Any, str], Vec3],
 class DefaultFrameNormalizer(FrameNormalizer):
     def normalize(self, raw: dict[str, Any]) -> SceneIR:
         version = str(raw.get("schema_version", "0.1"))
-        if version not in {"0.1", "0.0"}:
+        if version not in {"0.2", "0.1", "0.0"}:
             raise Scene2RenderError(f"unsupported schema_version {version}")
         scene_id = raw.get("scene_id") or raw.get("id")
         if not isinstance(scene_id, str) or not scene_id:
@@ -322,6 +322,7 @@ class DefaultFrameNormalizer(FrameNormalizer):
             disocclusion=DisocclusionPolicy(disocc),
             license={str(k): str(v) for k, v in lic.items()} if isinstance(lic, dict) else {},
             severity_overrides=overrides,
+            schema_version="0.2" if version == "0.2" else "0.1",
             render=render,
             config=config,
             interactions=scene_interactions,

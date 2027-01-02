@@ -206,3 +206,7 @@ portable
 regression
 reject
 fix
+# ordinary words and code identifiers in the first 0.2.0 wave.
+timing
+body
+import
