@@ -320,3 +320,10 @@ python tools/hygiene.py
 ## License
 
 The tool is MIT licensed. Bundles carry the creator's own license.
+
+## World cache, lighting provenance, trust, and neural audit (0.2.0)
+
+- **Disocclusion cache & policies (`scene2render.cache.disocclusion`):** `WorldCacheStore` stores baked reference pixels and coverage masks separately from `DisocclusionPolicyEngine`, which evaluates `lock_to_cache`, `per_shot_synth`, and `hybrid_budgeted` against an unobserved-fraction budget and overlays diagonal unknown-zone hatching via `hatch_unknown_zones`. Persistent cache writes refuse links that could redirect writes.
+- **Lighting & IBL provenance (`scene2render.lighting`):** `resolve_lighting_provenance` resolves `baked`, `dynamic`, and `inferred` IBL provenance tags, confidence, intensity, and color temperature, and `lighting_parity_entry` records `lighting_ibl` honestly in `parity_report.json`.
+- **Trust, key rotation, revocation, redaction, and optional Ed25519 (`scene2render.trust`):** `KeyRing` supports multi-key rotation and key revocation; `verify_bundle` / `scene2render verify --revoked-key-id ...` rejects tampered, unknown, or revoked keys; `redact_bundle` / `scene2render redact --bundle DIR --out DIR [--drop-dialogue] [--json]` strips requested fields/paths, recomputes digests, records a `redaction` receipt, and re-signs cleanly. Redaction requires a new or empty output directory that does not overlap the source bundle, and refuses links in either directory; existing bundles and other files are never deleted. Zero-dep HMAC-SHA256 remains the default; install `pip install "scene2render[trust]"` for optional Ed25519 asymmetric signing and verification.
+- **Optional neural frame audit (`scene2render.runtime.neural_audit`):** `NeuralFrameAuditor(FrameAuditor)` runs `DeterministicFrameAuditor` first and optionally invokes an ONNX Runtime session (selecting `CUDAExecutionProvider` -> `DmlExecutionProvider` -> `CPUExecutionProvider`, installable via `pip install "scene2render[audit-gpu]"`) to flag `neural_pose_mismatch` and `neural_depth_drift`.

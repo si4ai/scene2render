@@ -8,7 +8,7 @@ import json
 import os
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from scene2render import __version__
 from scene2render.emitters.default_pass import DefaultPassEmitter
@@ -19,48 +19,28 @@ from scene2render.gates.engine import GateReport
 from scene2render.interfaces import TargetExporter
 from scene2render.ir.identifiers import check_bundle_output
 from scene2render.ir.models import SceneIR
+from scene2render.trust import (
+    DEV_KEY,
+    DEV_KEY_ID,
+    HMAC_ALG,
+    KeyRecord,
+    KeyRing,
+    canonical_json,
+    load_hmac_key,
+    safe_bundle_rel,
+    sha256_file,
+    sign_manifest_with_record,
+    verify_bundle_trust,
+)
 
-DEV_KEY_ID = "dev-integrity"
-DEV_KEY = b"scene2render-dev-integrity-key"
-
-
-def canonical(obj: Any) -> bytes:
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
-
-
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def load_key(path: str | None) -> tuple[bytes, str] | None:
-    key_path = path or os.environ.get("SCENE2RENDER_SIGNING_KEY")
-    if not key_path:
-        return None
-    p = Path(key_path)
-    if not p.is_file():
-        raise Scene2RenderError("signing key file not found")
-    data = p.read_bytes().strip()
-    if not data:
-        raise Scene2RenderError("signing key file is empty")
-    return data, p.stem
+canonical = canonical_json
+load_key = load_hmac_key
+_safe_rel = safe_bundle_rel
 
 
 def sign_manifest(manifest: dict, key: bytes) -> str:
     body = {k: v for k, v in manifest.items() if k != "signatures"}
     return hmac.new(key, canonical(body), hashlib.sha256).hexdigest()
-
-
-def _safe_rel(bundle: Path, rel: str) -> Path:
-    if not rel or rel.startswith("/") or "\\" in rel or ".." in Path(rel).parts:
-        raise Scene2RenderError(f"unsafe bundle path: {rel}")
-    target = (bundle / rel).resolve()
-    if bundle.resolve() not in target.parents and target != bundle.resolve():
-        raise Scene2RenderError(f"unsafe bundle path: {rel}")
-    return target
 
 
 class DefaultAnimatronicExporter(TargetExporter):
@@ -152,63 +132,48 @@ class DefaultAnimatronicExporter(TargetExporter):
                 "usage_terms": lic.get("usage_terms", ""),
             },
         }
-        key_info = load_key(options.get("signing_key"))
-        if key_info is None:
-            key, key_id = DEV_KEY, DEV_KEY_ID
+        keyring: KeyRing | None = options.get("keyring")
+        if keyring is not None:
+            record = keyring.active_key()
+            if record is None:
+                raise Scene2RenderError("keyring has no active signing key")
         else:
-            key, key_id = key_info
-        manifest["signatures"] = [{"alg": "hmac-sha256", "key_id": key_id, "value": sign_manifest(manifest, key)}]
+            key_info = load_key(options.get("signing_key"))
+            if key_info is None:
+                record = KeyRecord(key_id=DEV_KEY_ID, algorithm=HMAC_ALG, secret=DEV_KEY)
+            else:
+                record = KeyRecord(key_id=key_info[1], algorithm=HMAC_ALG, secret=key_info[0])
+        manifest["signatures"] = [sign_manifest_with_record(manifest, record)]
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         return bundle
 
 
-def verify_bundle(bundle: Path, signing_key: str | None = None) -> dict:
-    bundle = Path(bundle)
-    manifest_path = bundle / "manifest.json"
-    if not manifest_path.is_file():
-        raise Scene2RenderError("manifest.json is missing")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    errors: list[str] = []
-    sigs = manifest.get("signatures") or []
-    if not sigs:
-        errors.append("bundle is unsigned")
-    else:
-        sig = sigs[0]
-        if sig.get("alg") != "hmac-sha256":
-            errors.append("unsupported signature algorithm")
-        else:
-            key_info = load_key(signing_key)
-            if sig.get("key_id") == DEV_KEY_ID and key_info is None:
-                key = DEV_KEY
-            elif key_info is None:
-                errors.append("signing key required for this key_id")
-                key = None
-            else:
-                key = key_info[0]
-            if key is not None:
-                expected = sign_manifest(manifest, key)
-                if not hmac.compare_digest(expected, str(sig.get("value", ""))):
-                    errors.append("signature mismatch")
-    for item in manifest.get("files") or []:
-        rel = str(item.get("path", ""))
-        try:
-            path = _safe_rel(bundle, rel)
-        except Scene2RenderError as exc:
-            errors.append(str(exc))
-            continue
-        if not path.is_file():
-            errors.append(f"missing file {rel}")
-            continue
-        if sha256_file(path) != item.get("sha256"):
-            errors.append(f"digest mismatch {rel}")
-        if path.stat().st_size != item.get("size_bytes"):
-            errors.append(f"size mismatch {rel}")
-    return {
-        "ok": not errors,
-        "bundle": bundle.name,
-        "scene_id": manifest.get("scene_id"),
-        "key_id": (sigs[0].get("key_id") if sigs else None),
-        "license": manifest.get("license"),
-        "quarantined": manifest.get("quarantined"),
-        "errors": errors,
-    }
+def _verify_hmac_sig(manifest: dict, key: bytes, sig: dict) -> bool:
+    expected = sign_manifest(manifest, key)
+    if not hmac.compare_digest(expected, str(sig.get("value", ""))):
+        return False
+    return True
+
+
+def verify_bundle(
+    bundle: Path,
+    signing_key: str | None = None,
+    *,
+    keyring: KeyRing | None = None,
+    revoked_key_ids: Iterable[str] | None = None,
+) -> dict:
+    result = verify_bundle_trust(
+        bundle,
+        signing_key,
+        keyring=keyring,
+        revoked_key_ids=revoked_key_ids,
+    )
+    if keyring is None and result["ok"] and result.get("algorithm") == HMAC_ALG:
+        manifest = json.loads((Path(bundle) / "manifest.json").read_text(encoding="utf-8"))
+        sigs = manifest.get("signatures") or []
+        key_info = load_key(signing_key)
+        key = DEV_KEY if (sigs and sigs[0].get("key_id") == DEV_KEY_ID and key_info is None) else (key_info[0] if key_info else None)
+        if sigs and key is not None and not _verify_hmac_sig(manifest, key, sigs[0]):
+            result["ok"] = False
+            result["errors"].append("signature mismatch")
+    return result

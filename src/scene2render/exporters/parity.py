@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from scene2render.ir.models import SceneIR
+from scene2render.lighting import lighting_parity_entry
 
 STATUSES = ("exact", "approximated", "dropped")
 PROVENANCE = ("measured", "computed", "estimated", "downgraded")
@@ -41,6 +42,7 @@ def default_pass_parity(scene: SceneIR, device: str = "cpu") -> dict:
         entry("coordinate_authority", "exact", "computed", 1.0, "normalized to right-handed Y-up meters"),
         entry("instance_identity", "approximated", "computed", 0.7, "instance ID colors; no appearance banks"),
         entry("continuity_rules", "exact", "computed", 1.0, "framing and 180-degree gates"),
+        lighting_parity_entry(scene),
         entry("compute", "exact", "measured", 1.0, f"device {device}"),
     ]
     summary = {s: sum(1 for e in entries if e["status"] == s) for s in STATUSES}
