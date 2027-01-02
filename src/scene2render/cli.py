@@ -1,4 +1,4 @@
-"""Command line: ingest, gate, export, verify."""
+"""Command line: ingest, gate, export, verify, audit."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 from scene2render import __version__
 from scene2render.errors import Scene2RenderError
 from scene2render.exporters.bundle import verify_bundle
-from scene2render.factory import build_pipeline
+from scene2render.factory import TARGETS, build_auditor, build_pipeline
 from scene2render.telemetry import recorded
 
 
@@ -48,7 +48,7 @@ def cmd_gate(args: argparse.Namespace) -> int:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
-    pipe = build_pipeline(args.device)
+    pipe = build_pipeline(args.device, target=args.target)
     scene = pipe.ingest(Path(args.scene))
     report = pipe.gate(scene)
     bundle = pipe.export(
@@ -82,6 +82,18 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0 if result["ok"] else 1
 
 
+def cmd_audit(args: argparse.Namespace) -> int:
+    bundle = Path(args.bundle)
+    frames = Path(args.frames) if args.frames else bundle / "renders"
+    report = build_auditor().audit_frames(bundle, frames)
+    data = {"bundle": bundle.name, "frames": frames.name, **report.to_dict()}
+    lines = [f"{'pass' if report.passed else 'fail'} {bundle.name}: {report.summary['errors']} errors"]
+    for f in report.findings:
+        lines.append(f"{f.severity} {f.shot_id} {f.code}: {f.detail} (metric {f.metric:.3f}, threshold {f.threshold:g})")
+    _print(data, args.json, lines)
+    return 0 if report.passed else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="scene2render", description="Spatial pre-flight and signed shot bundles.")
     parser.add_argument("--version", action="version", version=f"scene2render {__version__}")
@@ -107,6 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("scene")
     p.add_argument("-o", "--output", default="dist")
     p.add_argument("--device", default="cpu")
+    p.add_argument("--target", default="animatronic", choices=TARGETS, help="export target (default animatronic)")
     p.add_argument("--signing-key")
     p.add_argument("--license")
     p.add_argument("--attribution")
@@ -119,6 +132,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--signing-key")
     add_json(p)
     p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("audit", help="compare rendered frames against a bundle")
+    p.add_argument("--bundle", required=True)
+    p.add_argument("--frames", help="frames directory (default BUNDLE/renders)")
+    add_json(p)
+    p.set_defaults(func=cmd_audit)
     return parser
 
 

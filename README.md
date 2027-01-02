@@ -63,6 +63,41 @@ payload/                   proxy PNG passes and the contact sheet
 telemetry/gate_log.ndjson  one record per gate finding
 ```
 
+### Target: video_tensors
+
+`export SCENE.yaml --target video_tensors -o dist` writes `<out>/<scene_id>.video_tensors.bundle/`, a signed, creator-licensed bundle of control tensors for video models:
+
+```text
+manifest.json                  stat_block, SHA-256 file digests, creator license, signatures
+ir.scene.json                  canonical Scene IR
+parity_report.json             exact | approximated | dropped receipts for this target
+tensors/control_pack.npz       deterministic archive, keys <shot_id>/<array>
+tensors/tensor_manifest.json   shapes, dtypes, ranges, shot order, frame rate, conventions, intended face sides
+renders/<shot>_depth.png       depth preview
+renders/<shot>_normal.png      normal preview
+renders/<shot>_id.png          instance ID preview (the reference silhouette for audit)
+renders/<shot>_contact_sheet.png  depth, normal, and ID side by side
+renders/contact_sheet.png      ID passes of every shot in order
+telemetry/gate_log.ndjson      one record per gate finding
+```
+
+Per shot, `control_pack.npz` holds `depth` [H, W] float32 in [0, 1] (1 is the nearest hit, 0 is background), `normal` [H, W, 3] float32 in [-1, 1] (world space), `id_mask` [H, W] uint8 (0 is background, then one index per instance), `camera_matrix` [4, 4] float32 (world-to-camera), and `gaze_rays` [N, 6] float32 (eye origin and gaze direction per actor). The default resolution is 320x180. The archive is written with fixed zip timestamps, so the same scene gives the same bytes.
+
+Parity for this target: `depth_map`, `surface_normals`, `id_silhouette_mask`, `camera_extrinsics`, and `gaze_rays` are `exact`. `rig_skeleton_skinning` is `dropped`, because control tensors carry hull proxies and do not bind live skeletal rigs. `interactive_timeline_slots` is `dropped`, because each shot is one still.
+
+### Post-render audit
+
+`scene2render audit --bundle BUNDLE [--frames FRAMES]` compares rendered or generated frames against the bundle's `ir.scene.json` and reference ID passes. `--frames` defaults to `BUNDLE/renders`, which audits the bundle against itself. Frames are matched per shot by `<shot>_id.png`, `<shot>.id.png`, or `<shot>.png`.
+
+`runtime/post_audit.py` defines `FrameAuditor` (a `PostAuditor`) and `DeterministicFrameAuditor`, which uses numpy and Pillow only:
+
+- Silhouette alignment: IoU between the rendered foreground and the intended ID mask; blank, drifted, or occluded frames fail below 0.6.
+- Left-right polarity: column profile correlation, and instance color order when the frame uses the ID palette, catch a mirrored frame or a wrong visible face side.
+- Framing drift: subject centroid offset from the intended projection, failing above 0.08 of the frame.
+- Cut-seam continuity: adjacent shots whose instance order or mirror state changes across the cut differently than intended.
+
+The report has `passed`, `shots`, `findings` (`code`, `severity`, `shot_id`, `metric`, `threshold`, `detail`), and `summary`. Exit code is 0 when the audit passes and 1 when it has error findings.
+
 The creator owns the license. `license.id` is an SPDX identifier or a `LicenseRef-` custom reference, with optional `attribution` and `usage_terms`, taken from the scene file or from `--license`, `--attribution`, and `--usage-terms`.
 
 Signing uses HMAC-SHA256 with a creator key file (`--signing-key`, or `SCENE2RENDER_SIGNING_KEY`). The key itself is never written into the bundle. Without a key, the bundle is still signed with a published development key (`dev-integrity`), which detects tampering but does not prove who created it. `verify` checks the signature, then every digest, and rejects paths that escape the bundle. Ed25519 signing and key rotation are later milestones.
@@ -72,13 +107,16 @@ Signing uses HMAC-SHA256 with a creator key file (`--signing-key`, or `SCENE2REN
 ```text
 scene2render ingest SCENE.yaml [-o ir.scene.json] [--json]
 scene2render gate   SCENE.yaml [--json]
-scene2render export SCENE.yaml [-o dist] [--signing-key KEY] [--license ID] [--json]
+scene2render export SCENE.yaml [-o dist] [--target animatronic|video_tensors] [--signing-key KEY] [--license ID] [--json]
 scene2render verify BUNDLE [--signing-key KEY] [--json]
+scene2render audit --bundle BUNDLE [--frames FRAMES] [--json]
 ```
 
 Text output is the default. Every command accepts `--json`.
 
-Exit codes: `0` ok, `1` gate failure or verification failure, `2` input or usage error.
+`--target` defaults to `animatronic`, the built-in default pass.
+
+Exit codes: `0` ok, `1` gate failure, verification failure, or audit failure, `2` input or usage error.
 
 ### Local telemetry
 
@@ -126,7 +164,7 @@ A scene may set `severity_overrides` per gate (`error`, `warn`, `allow_override`
 
 - 0.0.1 contracts and scaffold: README spec, abstract contracts, pipeline, factory, schemas, hygiene.
 - 0.1.0 vertical slice: YAML blocking, normalizer, rig gaze, framing and 180-degree gates, default CPU renderer, signed and licensed bundles, CLI.
-- 0.2.0 first external target and post-render audit. The target is chosen after 0.1.0.
+- 0.2.0 first external target and post-render audit: `video_tensors` export and `scene2render audit`.
 - 0.3.0 motion, disocclusion, optics, a second target, optional CUDA backend, CPU and CUDA Docker images.
 - 0.4.0 remaining post handoffs, payload redaction, key rotation and revocation.
 
